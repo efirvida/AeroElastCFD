@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# GPL-3.0 binary distribution: libraries, the applications in apps.list, the
+# plugins, the source-built deps, the licence, NOTICE and SOURCE.txt (pinning
+# the upstream commit and carrying the plugins' source). The tree is not
+# called OpenFOAM (trademark), hence the neutral prefix name.
+# Not yet done: bundled OpenMPI/preCICE and a relocatable env.sh (plan, releases).
+. "$(dirname "$0")/common.sh"
+
+foam_env
+name="aeroelast-cfd"
+version="$FOAM_TAG-$(git -C "$FOAM_TREE" rev-parse --short HEAD)"
+root="$DIST/$name-$version"
+prefix="$root/opt/$name"
+platlib="$prefix/platforms/$WM_OPTIONS/lib"
+
+log "package: staging $root"
+rm -rf "$root"
+mkdir -p "$prefix"/{bin,etc,platforms/"$WM_OPTIONS"/bin} "$platlib"
+
+cp -a "$FOAM_TREE/etc/." "$prefix/etc/"
+cp -a "$FOAM_TREE/bin/." "$prefix/bin/"
+for app in $(app_names); do
+    find "$FOAM_TREE/platforms/$WM_OPTIONS/bin" -maxdepth 1 -name "$app" \
+        -exec cp -a {} "$prefix/platforms/$WM_OPTIONS/bin/" \;
+done
+cp -a "$FOAM_TREE/platforms/$WM_OPTIONS/lib/." "$platlib/"
+
+# Source-built deps, flat next to the OpenFOAM libs. System-provided ones are
+# not bundled (a release build uses PREFER=source so that everything is).
+for d in "$EXT_PREFIX"/scotch/lib "$EXT_PREFIX"/metis/lib "$EXT_PREFIX"/fftw/lib64; do
+    [ -d "$d" ] && cp -a "$d"/lib*.so* "$platlib/"
+done
+[ -d "$FOAM_USER_LIBBIN" ] || die "no plugin libraries in $FOAM_USER_LIBBIN (run plugins.sh)"
+cp -a "$FOAM_USER_LIBBIN/." "$platlib/"
+
+# The licence file name varies by release (COPYING, LICENSE.md).
+lic=""
+for f in COPYING LICENSE.md LICENSE; do
+    [ -f "$FOAM_TREE/$f" ] && { lic="$f"; break; }
+done
+[ -n "$lic" ] || die "no licence file in $FOAM_TREE"
+cp "$FOAM_TREE/$lic" "$prefix/$lic"
+
+# GPL corresponding source for what is not upstream: the plugins, at the exact
+# commit that was built, without build products.
+plugins_rev="unversioned"
+if git -C "$PLUGINS_DIR" rev-parse --git-dir >/dev/null 2>&1; then
+    plugins_rev=$(git -C "$PLUGINS_DIR" rev-parse HEAD)
+    git -C "$PLUGINS_DIR" diff --quiet HEAD -- \
+        || log "package: WARNING plugins repo has uncommitted changes; the source archive is HEAD, not the build"
+    git -C "$PLUGINS_DIR" archive --format=tar --prefix=openfoam-fsi-plugins/ HEAD \
+        | xz > "$root/openfoam-fsi-plugins-src.tar.xz"
+else
+    tar -C "$(dirname "$PLUGINS_DIR")" --exclude=.git --exclude=platforms \
+        -cJf "$root/openfoam-fsi-plugins-src.tar.xz" "$(basename "$PLUGINS_DIR")"
+fi
+
+cat > "$prefix/NOTICE" <<'NOTE'
+This distribution is a reduced build of OpenFOAM (GPL-3.0-or-later).
+It is NOT OpenFOAM as distributed by OpenCFD Ltd or the OpenFOAM Foundation.
+"OpenFOAM" is a registered trade mark; the name is used here descriptively only.
+Bundled third-party libraries (built from source, 64-bit integers): SCOTCH and
+PT-SCOTCH (CeCILL-C), METIS 5.1.0 (Apache-2.0), FFTW 3.3.10 (GPL-2.0-or-later).
+NOTE
+
+{
+    echo "tag:        $FOAM_TAG"
+    echo "commit:     $(git -C "$FOAM_TREE" rev-parse HEAD)"
+    echo "platform:   $WM_OPTIONS"
+    echo "plugins:    $plugins_rev (openfoam-fsi-plugins-src.tar.xz)"
+    echo "compiler:   $(${WM_CXX:-g++} --version | head -1)"
+    echo "date:       $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    echo "app set:"
+        for app in $(app_names); do echo "  $app"; done
+    echo
+    echo "Corresponding source: $FOAM_URL at the commit above, plus"
+    echo "openfoam-fsi-plugins-src.tar.xz and the patch(es) next to this tarball."
+} > "$prefix/SOURCE.txt"
+
+[ ! -d "$DIST/patches" ] || cp -a "$DIST/patches" "$root/patches"
+
+log "package: compressing"
+tar -C "$DIST" -cJf "$DIST/$name-$version.tar.xz" "$(basename "$root")"
+log "package: $DIST/$name-$version.tar.xz ($(du -h "$DIST/$name-$version.tar.xz" | cut -f1))"

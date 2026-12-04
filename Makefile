@@ -1,0 +1,75 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Orchestration only: ordering and "already done" tracking. Every step is a
+# script in scripts/ (runnable by hand, idempotent); versions live in
+# versions.conf; shared paths in scripts/common.sh. To add a dependency: write
+# scripts/dep-X.sh and add it to DEPS and to the prerequisites of deps-site.
+#
+# Paths and tags are read from the environment by the scripts (FOAM_TREE,
+# EXT_PREFIX, PLUGINS_DIR, FOAM_TAG, WM_NCOMPPROCS, EXTRA_APPS, ...).
+
+FOAM_TREE ?= $(HOME)/src/openfoam-min
+STAMPS    ?= $(dir $(FOAM_TREE))openfoam-min-stamps
+export FOAM_TREE
+
+DEPS = dep-scotch dep-metis dep-fftw
+
+.DEFAULT_GOAL := help
+.PHONY: help all dev release check configure reconfigure deps src apps plugins \
+        verify package clean distclean status
+
+help:
+	@echo "make dev        native build up to verified plugins (no package)"
+	@echo "make release    everything from source, then the tarball (PREFER=source)"
+	@echo "steps:          check configure deps src apps plugins verify package"
+	@echo "make reconfigure   redo the system-vs-source decision (drops dependent stamps)"
+	@echo "make status     which steps are done      make clean   wipe OpenFOAM build products"
+	@echo "variables:      FOAM_TREE EXT_PREFIX PLUGINS_DIR FOAM_TAG PREFER WITH_SCOTCH ..."
+	@echo "docs:           docs/dependencies.md"
+
+dev all: verify
+
+check:     $(STAMPS)/check
+configure: $(STAMPS)/configure
+deps:      $(STAMPS)/deps-site
+src:       $(STAMPS)/openfoam-src
+apps:      $(STAMPS)/openfoam-apps
+plugins:   $(STAMPS)/plugins
+verify:    $(STAMPS)/verify
+package:   $(STAMPS)/package
+
+$(STAMPS)/configure:                         $(STAMPS)/check
+$(addprefix $(STAMPS)/,$(DEPS)):             $(STAMPS)/configure
+$(STAMPS)/openfoam-clone:                    $(STAMPS)/check
+$(STAMPS)/deps-site:                         $(addprefix $(STAMPS)/,$(DEPS)) $(STAMPS)/openfoam-clone
+$(STAMPS)/openfoam-src:                      $(STAMPS)/deps-site
+$(STAMPS)/openfoam-apps:                     $(STAMPS)/openfoam-src
+$(STAMPS)/plugins:                           $(STAMPS)/openfoam-apps
+$(STAMPS)/verify:                            $(STAMPS)/plugins
+$(STAMPS)/package:                           $(STAMPS)/verify
+
+# One rule for every step: stamp name == script name. A step reruns when a
+# prerequisite stamp is newer (e.g. new deps => openfoam-src rebuilds
+# incrementally).
+$(STAMPS)/%:
+	@mkdir -p $(STAMPS)
+	scripts/$*.sh
+	@touch $@
+
+release:
+	$(MAKE) PREFER=source reconfigure
+	$(MAKE) PREFER=source package
+
+reconfigure:
+	rm -f $(STAMPS)/configure $(addprefix $(STAMPS)/,$(DEPS)) $(STAMPS)/deps-site
+
+clean:
+	scripts/clean.sh
+	rm -f $(STAMPS)/openfoam-src $(STAMPS)/openfoam-apps $(STAMPS)/plugins $(STAMPS)/verify $(STAMPS)/package
+
+distclean:
+	rm -rf $(STAMPS) build.conf
+
+status:
+	@for s in check configure $(DEPS) openfoam-clone deps-site openfoam-src openfoam-apps plugins verify package; do \
+	    if [ -f $(STAMPS)/$$s ]; then echo "  done  $$s"; else echo "  ----  $$s"; fi; done

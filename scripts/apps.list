@@ -1,0 +1,15 @@
+# Applications referenced by the plugins repository (grep -w over its cases and
+# scripts, 2026-12-04). Measured, not guessed. Extra ones per run: EXTRA_APPS.
+pimpleFoam
+simpleFoam
+blockMesh
+checkMesh
+snappyHexMesh
+topoSet
+extrudeMesh
+decomposePar
+reconstructPar
+postProcess
+transformPoints
+refineMesh
+foamDictionary

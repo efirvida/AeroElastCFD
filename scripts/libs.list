@@ -1,0 +1,25 @@
+# Libraries the plugins' Make/options and the cases need. Used by verify.sh.
+# libOSspecific (a static .o) and libPstream (lib/sys-openmpi/) are checked
+# separately there.
+libOpenFOAM
+libmeshTools
+libfileFormats
+libdecompositionMethods
+libscotchDecomp
+libptscotchDecomp
+libmetisDecomp
+libsurfMesh
+libfiniteVolume
+libfvOptions
+libsampling
+libdynamicMesh
+libfvMotionSolvers
+libdynamicFvMesh
+liboverset
+libincompressibleTransportModels
+libturbulenceModels
+libincompressibleTurbulenceModels
+libimmiscibleIncompressibleTwoPhaseMixture
+libfieldFunctionObjects
+libforces
+libutilityFunctionObjects

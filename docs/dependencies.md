@@ -75,7 +75,7 @@ propio `FOAM_TREE` y el mismo `WM_OPTIONS`. Aún no implementada.
 
 ## `configure`: sistema o fuente
 
-`tools/build-minimal-openfoam.sh configure` decide por dependencia (scotch,
+`make configure` (`scripts/configure.sh`) decide por dependencia (scotch,
 metis, fftw) entre la copia del sistema y compilarla desde fuente, y guarda el
 resultado en `build.conf` (ignorado por git). Comprueba lo que el build
 necesita, no solo que exista: scotch y metis deben tener enteros de 64 bits, y

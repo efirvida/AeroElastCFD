@@ -2,3 +2,4 @@
 build-minimal-openfoam.log
 dist/
 build.conf
+build.log
