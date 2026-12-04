@@ -34,8 +34,14 @@ help:
 
 dev all: verify
 
-check:     $(STAMPS)/check
-configure: $(STAMPS)/configure
+# check and configure are cheap and informational: asking for them by name always
+# reruns them. A rerun of configure also reruns everything that depends on it.
+check:
+	rm -f $(STAMPS)/check
+	$(MAKE) $(STAMPS)/check
+configure:
+	rm -f $(STAMPS)/configure
+	$(MAKE) $(STAMPS)/configure
 deps:      $(STAMPS)/deps-site
 src:       $(STAMPS)/openfoam-src
 apps:      $(STAMPS)/openfoam-apps
