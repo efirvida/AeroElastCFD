@@ -15,7 +15,7 @@ STAMPS     ?= $(BUILD_ROOT)/stamps
 PREFIX     ?= /opt/aeroelast-cfd
 export BUILD_ROOT PREFIX
 
-DEPS = dep-scotch dep-metis dep-fftw
+DEPS = dep-openmpi dep-scotch dep-metis dep-fftw
 
 .DEFAULT_GOAL := help
 .PHONY: help all dev release check configure reconfigure deps src apps plugins \
@@ -47,6 +47,8 @@ install:   $(STAMPS)/package
 
 $(STAMPS)/configure:                         $(STAMPS)/check
 $(addprefix $(STAMPS)/,$(DEPS)):             $(STAMPS)/configure
+# ptscotch compiles against MPI, so MPI comes first.
+$(STAMPS)/dep-scotch:                         $(STAMPS)/dep-openmpi
 $(STAMPS)/openfoam-clone:                    $(STAMPS)/check
 $(STAMPS)/deps-site:                         $(addprefix $(STAMPS)/,$(DEPS)) $(STAMPS)/openfoam-clone
 $(STAMPS)/openfoam-src:                      $(STAMPS)/deps-site

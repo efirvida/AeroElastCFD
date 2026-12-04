@@ -84,9 +84,12 @@ los paquetes de las distros suelen ser de 32.
 - `PREFER=source` fuerza todo desde fuente (para releases independientes del SO).
 - `WITH_SCOTCH|WITH_METIS|WITH_FFTW=system|source` fuerza una sola.
 - Sin `build.conf`, el valor por defecto es compilar desde fuente.
-- La cadena de herramientas y MPI **no** se compilan desde fuente todavía: se
-  exigen del sistema (ver tabla). Compilar OpenMPI está previsto para los
-  releases.
+- **MPI** se detecta igual: un Open MPI ≥ 4 con `mpicc` y `mpirun` (en el PATH
+  o en las rutas habituales de cada distro). Si no hay, `dep-openmpi.sh` baja
+  y compila la 4.1.8 (versión en `versions.conf`). Un `mpicc` de MPICH no
+  cuenta. Es la primera dependencia porque ptscotch compila contra ella.
+- La cadena de herramientas (g++, flex, bison, cmake, make, curl) **no** se
+  compila desde fuente: se exige del sistema (`check.sh`).
 
 Resultado en Fedora 44 (2026-12-04): scotch → fuente (32 bits), metis → fuente
 (el paquete instala `metis64.h`), fftw → sistema.

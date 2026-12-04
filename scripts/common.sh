@@ -45,6 +45,17 @@ CONF="${BUILD_CONF:-$REPO_DIR/build.conf}"
 # when nothing is configured: from source, so a bare machine still works.
 # shellcheck disable=SC1090
 [ -f "$CONF" ] && . "$CONF"
+# MPI: system (an Open MPI >= 4 found by configure, MPI_BIN = its bin dir; empty
+# means "already on PATH") or source (built by dep-openmpi.sh). Its bin dir goes
+# first on PATH for every script, because ptscotch and OpenFOAM's Pstream both
+# compile against whatever `mpicc` resolves to.
+MPI_MODE="${WITH_MPI:-${MPI_MODE:-source}}"
+MPI_BIN="${MPI_BIN:-}"
+[ "$MPI_MODE" != source ] || MPI_BIN="$EXT_PREFIX/openmpi/bin"
+if [ -n "$MPI_BIN" ]; then
+    export PATH="$MPI_BIN:$PATH"
+    [ ! -d "${MPI_BIN%/bin}/lib" ] || export LD_LIBRARY_PATH="${MPI_BIN%/bin}/lib:${LD_LIBRARY_PATH:-}"
+fi
 SCOTCH_MODE="${WITH_SCOTCH:-${SCOTCH_MODE:-source}}"
 METIS_MODE="${WITH_METIS:-${METIS_MODE:-source}}"
 FFTW_MODE="${WITH_FFTW:-${FFTW_MODE:-source}}"
@@ -94,6 +105,8 @@ foam_env()
     set -eu
     export WM_PROJECT_DIR="$FOAM_TREE"
     export WM_NCOMPPROCS
+    command -v mpicc >/dev/null 2>&1 \
+        || die "no mpicc on PATH (MPI_MODE=$MPI_MODE): run 'make configure' and 'make deps'"
 
     [ "${WM_LABEL_SIZE:-}" = "$FOAM_LABEL_SIZE" ] \
         || die "WM_LABEL_SIZE=${WM_LABEL_SIZE:-unset}, wanted $FOAM_LABEL_SIZE"

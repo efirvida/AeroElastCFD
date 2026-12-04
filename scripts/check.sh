@@ -4,7 +4,9 @@
 # except creating the work directory.
 . "$(dirname "$0")/common.sh"
 
-for t in git g++ flex bison cmake make curl tar xz mpicc mpirun; do need "$t"; done
+# MPI is not here on purpose: configure.sh decides between a system Open MPI and
+# building one (dep-openmpi.sh). Only the toolchain is required from the system.
+for t in git g++ flex bison cmake make curl tar xz; do need "$t"; done
 
 # v2606 is C++14 (gcc >= 7.5). Very new compilers are untested against this tag.
 gccmajor=$(g++ -dumpversion | cut -d. -f1)

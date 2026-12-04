@@ -55,12 +55,37 @@ detect_fftw()
     echo system
 }
 
+MPI_DIRS="/usr/lib64/openmpi/bin /usr/lib/x86_64-linux-gnu/openmpi/bin /usr/lib64/mpi/gcc/openmpi4/bin /usr/lib64/mpi/gcc/openmpi5/bin /opt/openmpi/bin /usr/local/bin"
+
+# Prints "system:<bindir>" or "source: <reason>". Only Open MPI >= 4 counts: the
+# plan and the SDumont validation are Open MPI, and `--showme:version` exists
+# only there (an MPICH mpicc on PATH is skipped, not mistaken for it).
+detect_mpi()
+{
+    local c d bindir ver
+    for d in "" $MPI_DIRS; do
+        if [ -z "$d" ]; then c=$(command -v mpicc || true); else c="$d/mpicc"; fi
+        [ -n "$c" ] && [ -x "$c" ] || continue
+        bindir=$(dirname "$c")
+        [ -x "$bindir/mpirun" ] || continue
+        ver=$("$c" --showme:version 2>/dev/null | sed -n 's/.*Open MPI \([0-9][0-9]*\)\..*/\1/p')
+        [ -n "$ver" ] && [ "$ver" -ge 4 ] || continue
+        echo "system:$bindir"; return
+    done
+    echo "source: no usable Open MPI >= 4 (mpicc + mpirun) found"
+}
+
 prefer="${PREFER:-system}"
 log "configure: PREFER=$prefer"
 {
     echo "# Written by scripts/configure.sh on $(date -u +%Y-%m-%dT%H:%M:%SZ)."
     echo "# Edit freely or override with WITH_<DEP>=system|source."
 } > "$CONF"
+res=$(detect_mpi)
+[ "$prefer" != source ] || res="source: PREFER=source"
+log "configure: mpi -> $res"
+printf 'MPI_MODE=%s\n' "${res%%[:]*}" >> "$CONF"
+case "$res" in system:*) printf 'MPI_BIN=%s\n' "${res#system:}" >> "$CONF" ;; esac
 for d in scotch metis fftw; do
     res=$("detect_$d")
     [ "$prefer" != source ] || res="source: PREFER=source"
@@ -68,4 +93,4 @@ for d in scotch metis fftw; do
     printf '%s_MODE=%s\n' "$(printf '%s' "$d" | tr '[:lower:]' '[:upper:]')" "${res%%:*}" >> "$CONF"
 done
 log "configure: wrote $CONF"
-# MPI and the toolchain are required from the system for now (check.sh).
+# The toolchain (g++, flex, cmake, ...) is required from the system (check.sh).
