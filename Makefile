@@ -8,23 +8,28 @@
 # Paths and tags are read from the environment by the scripts (FOAM_TREE,
 # EXT_PREFIX, PLUGINS_DIR, FOAM_TAG, WM_NCOMPPROCS, EXTRA_APPS, ...).
 
-FOAM_TREE ?= $(HOME)/src/openfoam-min
-STAMPS    ?= $(dir $(FOAM_TREE))openfoam-min-stamps
-export FOAM_TREE
+# Everything the build creates lives under BUILD_ROOT (git-ignored). `make where`
+# shows where and how big. `make install` is the only step that writes outside.
+BUILD_ROOT ?= $(CURDIR)/build
+STAMPS     ?= $(BUILD_ROOT)/stamps
+PREFIX     ?= /opt/aeroelast-cfd
+export BUILD_ROOT PREFIX
 
 DEPS = dep-scotch dep-metis dep-fftw
 
 .DEFAULT_GOAL := help
 .PHONY: help all dev release check configure reconfigure deps src apps plugins \
-        verify package clean distclean status
+        verify package install where clean distclean status
 
 help:
 	@echo "make dev        native build up to verified plugins (no package)"
 	@echo "make release    everything from source, then the tarball (PREFER=source)"
 	@echo "steps:          check configure deps src apps plugins verify package"
 	@echo "make reconfigure   redo the system-vs-source decision (drops dependent stamps)"
-	@echo "make status     which steps are done      make clean   wipe OpenFOAM build products"
-	@echo "variables:      FOAM_TREE EXT_PREFIX PLUGINS_DIR FOAM_TAG PREFER WITH_SCOTCH ..."
+	@echo "make install    copy the staged package to PREFIX (default /opt/aeroelast-cfd)"
+	@echo "make where      BUILD_ROOT and the space it uses    make status   steps done"
+	@echo "make clean      wipe OpenFOAM build products"
+	@echo "variables:      BUILD_ROOT PREFIX PLUGINS_DIR FOAM_TAG PREFER WITH_SCOTCH ..."
 	@echo "docs:           docs/dependencies.md"
 
 dev all: verify
@@ -37,6 +42,8 @@ apps:      $(STAMPS)/openfoam-apps
 plugins:   $(STAMPS)/plugins
 verify:    $(STAMPS)/verify
 package:   $(STAMPS)/package
+install:   $(STAMPS)/package
+	scripts/install.sh
 
 $(STAMPS)/configure:                         $(STAMPS)/check
 $(addprefix $(STAMPS)/,$(DEPS)):             $(STAMPS)/configure
@@ -68,7 +75,12 @@ clean:
 	rm -f $(STAMPS)/openfoam-src $(STAMPS)/openfoam-apps $(STAMPS)/plugins $(STAMPS)/verify $(STAMPS)/package
 
 distclean:
-	rm -rf $(STAMPS) build.conf
+	rm -rf $(BUILD_ROOT) build.conf
+
+where:
+	@echo "BUILD_ROOT = $(BUILD_ROOT)"
+	@du -sh $(BUILD_ROOT)/* 2>/dev/null || echo "(empty)"
+	@du -sh $(BUILD_ROOT) 2>/dev/null; df -h $(BUILD_ROOT) 2>/dev/null | tail -1 || true
 
 status:
 	@for s in check configure $(DEPS) openfoam-clone deps-site openfoam-src openfoam-apps plugins verify package; do \

@@ -7,7 +7,7 @@ if [ -d "$FOAM_TREE/.git" ]; then
     log "openfoam-clone: $FOAM_TREE already present"
     exit 0
 fi
-mkdir -p "$WORK_DIR"
+mkdir -p "$BUILD_ROOT"
 git clone --depth 1 --branch "$FOAM_TAG" "$FOAM_URL" "$FOAM_TREE" >>"$LOG" 2>&1 \
     || die "clone of $FOAM_TAG failed (see $LOG)"
 git -C "$FOAM_TREE" rev-parse HEAD > "$FOAM_TREE/.build-commit"

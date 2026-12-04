@@ -1,0 +1,6 @@
+11:53:51 check: ok (g++ 16, free 13350 MB, 8 jobs)
+11:53:51 configure: PREFER=system
+11:53:51 configure: scotch -> source: /usr/include/scotch/scotch.h has 32-bit SCOTCH_Num (need 64)
+11:53:51 configure: metis -> source: no metis.h (a metis64.h package is not found by OpenFOAM)
+11:53:51 configure: fftw -> system
+11:53:51 configure: wrote /home/efirvida/Desktop/dev/Doctorado/soft/AeroElastCFD/build.conf

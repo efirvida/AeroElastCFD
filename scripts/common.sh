@@ -5,12 +5,14 @@
 # etc/bashrc is bash-only.
 #
 # Variables (environment wins over versions.conf and the defaults below):
-#   FOAM_TREE      OpenFOAM checkout          (default $HOME/src/openfoam-min)
-#                  (not FOAM_SRC: etc/bashrc overwrites that name)
-#   EXT_PREFIX     deps built from source     (default $FOAM_TREE/../openfoam-min-ext)
+#   BUILD_ROOT     everything the build creates (default $REPO_DIR/build, git-ignored)
+#     FOAM_TREE      OpenFOAM checkout        (default $BUILD_ROOT/openfoam)
+#                    (not FOAM_SRC: etc/bashrc overwrites that name)
+#     EXT_PREFIX     deps built from source   (default $BUILD_ROOT/ext)
+#     PLUGINS_BUILD  where the plugins install (default $BUILD_ROOT/plugins)
+#     DIST           release output           (default $BUILD_ROOT/dist)
+#     LOG            build log                (default $BUILD_ROOT/build.log)
 #   PLUGINS_DIR    plugins repository         (default ../openfoam-fsi-plugins)
-#   PLUGINS_BUILD  where the plugins install  (default $FOAM_TREE/../openfoam-min-plugins)
-#   DIST           release output             (default $REPO_DIR/dist)
 #   FOAM_LABEL_SIZE 32|64                     (default 64)
 #   WM_NCOMPPROCS  parallel jobs              (default nproc)
 
@@ -27,15 +29,16 @@ done < "$REPO_DIR/versions.conf"
 unset _k _v
 
 FOAM_LABEL_SIZE="${FOAM_LABEL_SIZE:-64}"
-FOAM_TREE="${FOAM_TREE:-$HOME/src/openfoam-min}"
-WORK_DIR="$(dirname "$FOAM_TREE")"
-EXT_PREFIX="${EXT_PREFIX:-$WORK_DIR/openfoam-min-ext}"
+BUILD_ROOT="${BUILD_ROOT:-$REPO_DIR/build}"
+FOAM_TREE="${FOAM_TREE:-$BUILD_ROOT/openfoam}"
+EXT_PREFIX="${EXT_PREFIX:-$BUILD_ROOT/ext}"
 PLUGINS_DIR="${PLUGINS_DIR:-$REPO_DIR/../openfoam-fsi-plugins}"
-PLUGINS_BUILD="${PLUGINS_BUILD:-$WORK_DIR/openfoam-min-plugins}"
-DIST="${DIST:-$REPO_DIR/dist}"
+PLUGINS_BUILD="${PLUGINS_BUILD:-$BUILD_ROOT/plugins}"
+DIST="${DIST:-$BUILD_ROOT/dist}"
 WM_NCOMPPROCS="${WM_NCOMPPROCS:-$(nproc)}"
 EXTRA_APPS="${EXTRA_APPS:-}"
-LOG="${LOG:-$REPO_DIR/build.log}"
+LOG="${LOG:-$BUILD_ROOT/build.log}"
+mkdir -p "$BUILD_ROOT"
 CONF="${BUILD_CONF:-$REPO_DIR/build.conf}"
 
 # Per-dependency decision written by configure.sh: system | source. Default
