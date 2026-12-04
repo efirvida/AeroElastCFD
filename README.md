@@ -3,8 +3,8 @@
 Distribución propia y reducida de OpenFOAM (GPL-3.0-or-later) para el lado
 fluido de AeroElast. No es "OpenFOAM": la marca no puede usarse en el nombre.
 
-- **Script de build:** `tools/build-minimal-openfoam.sh` (borrador; tiene
-  bloqueantes conocidos listados en el plan, no ejecutar aún).
+- **Script de build:** `tools/build-minimal-openfoam.sh` (corregido el
+  2026-12-04, pero **nunca ejecutado**; necesita MPI en PATH, ver su cabecera).
 - **Plugins:** viven en `../openfoam-fsi-plugins` (no se mueven aquí).
 - **Entorno:** PC local. SDumont no se usa para este proyecto.
 
