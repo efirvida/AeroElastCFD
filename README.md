@@ -5,6 +5,7 @@ fluido de AeroElast. No es "OpenFOAM": la marca no puede usarse en el nombre.
 
 - **Script de build:** `tools/build-minimal-openfoam.sh` (corregido el
   2026-12-04, pero **nunca ejecutado**; necesita MPI en PATH, ver su cabecera).
+- **Dependencias de build (por SO):** `docs/dependencies.md`.
 - **Plugins:** viven en `../openfoam-fsi-plugins` (no se mueven aquí).
 - **Entorno:** PC local. SDumont no se usa para este proyecto.
 

@@ -16,11 +16,12 @@
 #
 # Environment:
 #   FOAM_TAG     OpenFOAM tag to build          (default OpenFOAM-v2606)
-#   FOAM_SRC     checkout directory             (default $HOME/src/openfoam-min)
+#   FOAM_TREE     checkout directory             (default $HOME/src/openfoam-min)  (not FOAM_SRC: etc/bashrc overwrites that name)
 #   PLUGINS_DIR  the plugins repository         (default ../openfoam-fsi-plugins)
 #   DIST         tarball output directory       (default $PWD/dist)
 #   FOAM_LABEL_SIZE  32|64                      (default 64: preCICE and the
 #                plugins are validated against Int64)
+#   EXT_PREFIX   scotch/metis/fftw install      (default $FOAM_TREE/../openfoam-min-ext)
 #   EXTRA_APPS   extra applications to build    (default none)
 #   WM_NCOMPPROCS parallel compile jobs         (default: nproc)
 #   DEV_ONLY=1   skip the tarball stage
@@ -30,7 +31,7 @@
 # /usr/lib64/openmpi/bin first.
 #
 # Notes:
-#   * Plugins are built into $FOAM_SRC/../openfoam-min-plugins, never into
+#   * Plugins are built into $FOAM_TREE/../openfoam-min-plugins, never into
 #     ~/OpenFOAM/$USER-*: FOAM_USER_LIBBIN is redirected so that another
 #     OpenFOAM install on this machine cannot collide with (or be polluted by)
 #     these libraries.
@@ -48,14 +49,21 @@ set -euo pipefail
 
 FOAM_TAG="${FOAM_TAG:-OpenFOAM-v2606}"
 FOAM_LABEL_SIZE="${FOAM_LABEL_SIZE:-64}"
-FOAM_SRC="${FOAM_SRC:-$HOME/src/openfoam-min}"
+FOAM_TREE="${FOAM_TREE:-$HOME/src/openfoam-min}"
 DIST="${DIST:-$PWD/dist}"
 WM_NCOMPPROCS="${WM_NCOMPPROCS:-$(nproc)}"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 PLUGINS_DIR="${PLUGINS_DIR:-$REPO_DIR/../openfoam-fsi-plugins}"
-PLUGINS_BUILD="${PLUGINS_BUILD:-$(dirname "$FOAM_SRC")/openfoam-min-plugins}"
+PLUGINS_BUILD="${PLUGINS_BUILD:-$(dirname "$FOAM_TREE")/openfoam-min-plugins}"
 EXTRA_APPS="${EXTRA_APPS:-}"
+# Decomposition/FFT libraries are built from source, all with 64-bit integers,
+# because the distro packages are 32-bit (Fedora's scotch has SCOTCH_Num=int,
+# and have_scotch refuses it when WM_LABEL_SIZE=64).
+EXT_PREFIX="${EXT_PREFIX:-$(dirname "$FOAM_TREE")/openfoam-min-ext}"
+SCOTCH_REF="${SCOTCH_REF:-v7.0.18}"
+METIS_URL="${METIS_URL:-https://karypis.github.io/glaros/files/sw/metis/metis-5.1.0.tar.gz}"
+FFTW_URL="${FFTW_URL:-https://fftw.org/fftw-3.3.10.tar.gz}"
 LOG="$REPO_DIR/build-minimal-openfoam.log"
 
 # Libraries every plugin Make/options asks for, plus the runtime-only ones
@@ -67,6 +75,10 @@ EXPECTED_LIBS="
 libOpenFOAM
 libmeshTools
 libfileFormats
+libdecompositionMethods
+libscotchDecomp
+libptscotchDecomp
+libmetisDecomp
 libsurfMesh
 libfiniteVolume
 libfvOptions
@@ -124,6 +136,109 @@ need()
 
 # ---------------------------------------------------------------- stages ----
 
+# ----------------------------------------------------------- dependencies ----
+# Built once into $EXT_PREFIX; every step is skipped if its result exists.
+
+dep_scotch()
+{
+    local dst="$EXT_PREFIX/scotch"
+    [ -f "$dst/lib/libptscotch.so" ] && { log "deps: scotch already built"; return 0; }
+    local srcdir="$EXT_PREFIX/src/scotch"
+    mkdir -p "$EXT_PREFIX/src"
+    [ -d "$srcdir/.git" ] || git clone --depth 1 --branch "$SCOTCH_REF" \
+        https://gitlab.inria.fr/scotch/scotch.git "$srcdir" >>"$LOG" 2>&1 \
+        || die "scotch: clone failed (see $LOG)"
+    log "deps: scotch $SCOTCH_REF (INTSIZE=64, with ptscotch)"
+    cmake -S "$srcdir" -B "$srcdir/build" -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_INSTALL_PREFIX="$dst" -DCMAKE_INSTALL_LIBDIR=lib \
+        -DBUILD_SHARED_LIBS=ON -DINTSIZE=64 -DBUILD_PTSCOTCH=ON \
+        -DBUILD_LIBESMUMPS=OFF -DBUILD_LIBSCOTCHMETIS=OFF \
+        -DBUILD_FORTRAN=OFF >>"$LOG" 2>&1 || die "scotch: cmake failed (see $LOG)"
+    cmake --build "$srcdir/build" -j "$WM_NCOMPPROCS" >>"$LOG" 2>&1 \
+        || die "scotch: build failed (see $LOG)"
+    cmake --install "$srcdir/build" >>"$LOG" 2>&1 || die "scotch: install failed"
+    grep -Eq 'typedef +(int64_t|long) +SCOTCH_Num' "$dst/include/scotch.h" \
+        || die "scotch: SCOTCH_Num is not 64-bit in $dst/include/scotch.h"
+}
+
+dep_metis()
+{
+    local dst="$EXT_PREFIX/metis"
+    [ -f "$dst/lib/libmetis.so" ] && { log "deps: metis already built"; return 0; }
+    mkdir -p "$EXT_PREFIX/src"
+    local srcdir="$EXT_PREFIX/src/metis-5.1.0"
+    if [ ! -d "$srcdir" ]; then
+        curl -fsSL "$METIS_URL" -o "$EXT_PREFIX/src/metis.tar.gz" \
+            || die "metis: download failed"
+        tar -C "$EXT_PREFIX/src" -xzf "$EXT_PREFIX/src/metis.tar.gz"
+    fi
+    log "deps: metis 5.1.0 (IDXTYPEWIDTH=64)"
+    sed -i 's/^#define IDXTYPEWIDTH .*/#define IDXTYPEWIDTH 64/' "$srcdir/include/metis.h"
+    grep -q '^#define IDXTYPEWIDTH 64' "$srcdir/include/metis.h" \
+        || die "metis: could not set IDXTYPEWIDTH=64"
+    # metis 5.1.0 predates cmake 4, which rejects its `cmake_minimum_required
+    # (VERSION 2.8)` (the CMAKE_POLICY_VERSION_MINIMUM env var is not honoured
+    # through its Makefile). Raise the declared minimum in our extracted copy.
+    find "$srcdir" -name CMakeLists.txt -exec \
+        sed -i -E 's/(cmake_minimum_required *\( *VERSION) *[0-9.]+/\1 3.5/I' {} +
+    ( cd "$srcdir" && make config shared=1 prefix="$dst" \
+        && make -j "$WM_NCOMPPROCS" install ) >>"$LOG" 2>&1 \
+        || die "metis: build failed (see $LOG)"
+}
+
+dep_fftw()
+{
+    local dst="$EXT_PREFIX/fftw"
+    [ -f "$dst/lib64/libfftw3.so" ] && { log "deps: fftw already built"; return 0; }
+    mkdir -p "$EXT_PREFIX/src"
+    local srcdir="$EXT_PREFIX/src/fftw-3.3.10"
+    if [ ! -d "$srcdir" ]; then
+        curl -fsSL "$FFTW_URL" -o "$EXT_PREFIX/src/fftw.tar.gz" \
+            || die "fftw: download failed"
+        tar -C "$EXT_PREFIX/src" -xzf "$EXT_PREFIX/src/fftw.tar.gz"
+    fi
+    log "deps: fftw 3.3.10"
+    ( cd "$srcdir" && ./configure --prefix="$dst" --libdir="$dst/lib64" \
+        --enable-shared --disable-static --enable-threads \
+        && make -j "$WM_NCOMPPROCS" && make install ) >>"$LOG" 2>&1 \
+        || die "fftw: build failed (see $LOG)"
+}
+
+stage_deps()
+{
+    dep_scotch
+    dep_metis
+    dep_fftw
+
+    # Point the tree at them without editing its own etc/ (see foam_env).
+    local cfg="$EXT_PREFIX/site/etc/config.sh"
+    mkdir -p "$cfg"
+    printf 'export SCOTCH_ARCH_PATH="%s"\n' "$EXT_PREFIX/scotch" > "$cfg/scotch"
+    printf 'export METIS_ARCH_PATH="%s"\n'  "$EXT_PREFIX/metis"  > "$cfg/metis"
+    printf 'export FFTW_ARCH_PATH="%s"\n'   "$EXT_PREFIX/fftw"   > "$cfg/FFTW"
+
+    # Verify with the tree's own detection, not by assumption: a silent
+    # "skip scotch" is exactly the failure this stage exists to prevent.
+    foam_env
+    local out
+    out=$(
+        set +eu
+        # shellcheck disable=SC1091
+        . "$FOAM_TREE/wmake/scripts/have_scotch"
+        # shellcheck disable=SC1091
+        . "$FOAM_TREE/wmake/scripts/have_metis"
+        have_scotch;   hs=$HAVE_SCOTCH
+        have_ptscotch; hp=$HAVE_PTSCOTCH
+        have_metis;    hm=$HAVE_METIS
+        echo "scotch=$hs ptscotch=$hp metis=$hm"
+    ) 2>&1
+    log "deps: detection -> $(printf '%s' "$out" | tr '\n' ' ')"
+    case "$out" in
+        *"scotch=true ptscotch=true metis=true"*) ;;
+        *) die "deps: the tree does not detect the 64-bit scotch/ptscotch/metis (see above)" ;;
+    esac
+}
+
 stage_check()
 {
     need git
@@ -131,6 +246,10 @@ stage_check()
     need flex
     need tar
     need xz
+    need cmake
+    need make
+    need curl
+    need bison
     need mpicc
     need mpirun
 
@@ -141,20 +260,20 @@ stage_check()
     [ "$gccmajor" -ge 8 ] || die "g++ $gccmajor is too old for $FOAM_TAG (need >= 7.5)"
     [ -d "$PLUGINS_DIR" ] || die "plugins repository not found: $PLUGINS_DIR (set PLUGINS_DIR)"
 
-    if [ ! -d "$FOAM_SRC/etc" ]; then
-        log "check: $FOAM_SRC not cloned yet (run the clone stage)"
+    if [ ! -d "$FOAM_TREE/etc" ]; then
+        log "check: $FOAM_TREE not cloned yet (run the clone stage)"
         return 0
     fi
 
     # An OpenFOAM environment pointing somewhere else silently mixes ABIs.
-    if [ -n "${WM_PROJECT_DIR:-}" ] && [ "${WM_PROJECT_DIR}" != "$FOAM_SRC" ]; then
-        die "WM_PROJECT_DIR=$WM_PROJECT_DIR but FOAM_SRC=$FOAM_SRC (unset the module first)"
+    if [ -n "${WM_PROJECT_DIR:-}" ] && [ "${WM_PROJECT_DIR}" != "$FOAM_TREE" ]; then
+        die "WM_PROJECT_DIR=$WM_PROJECT_DIR but FOAM_TREE=$FOAM_TREE (unset the module first)"
     fi
 
-    mkdir -p "$(dirname "$FOAM_SRC")"
-    avail=$(df -Pk "$(dirname "$FOAM_SRC")" | awk 'NR==2 {print $4}')
+    mkdir -p "$(dirname "$FOAM_TREE")"
+    avail=$(df -Pk "$(dirname "$FOAM_TREE")" | awk 'NR==2 {print $4}')
     if [ "$avail" -lt 10000000 ]; then
-        die "need >= 10 GB free next to $FOAM_SRC, have $((avail / 1024)) MB"
+        die "need >= 10 GB free next to $FOAM_TREE, have $((avail / 1024)) MB"
     fi
 
     log "check: ok (free space $((avail / 1024)) MB, $WM_NCOMPPROCS jobs)"
@@ -162,33 +281,33 @@ stage_check()
 
 stage_clone()
 {
-    if [ -d "$FOAM_SRC/.git" ]; then
-        log "clone: $FOAM_SRC already present"
+    if [ -d "$FOAM_TREE/.git" ]; then
+        log "clone: $FOAM_TREE already present"
         return 0
     fi
     git clone --depth 1 --branch "$FOAM_TAG" \
-        https://gitlab.com/openfoam/core/openfoam.git "$FOAM_SRC"
-    git -C "$FOAM_SRC" rev-parse HEAD > "$FOAM_SRC/.build-commit"
+        https://gitlab.com/openfoam/core/openfoam.git "$FOAM_TREE"
+    git -C "$FOAM_TREE" rev-parse HEAD > "$FOAM_TREE/.build-commit"
 }
 
 # Source the tree's own environment, overriding anything the caller had.
 foam_env()
 {
-    [ -f "$FOAM_SRC/etc/bashrc" ] || die "no $FOAM_SRC/etc/bashrc (run the clone stage)"
+    [ -f "$FOAM_TREE/etc/bashrc" ] || die "no $FOAM_TREE/etc/bashrc (run the clone stage)"
     # etc/bashrc reads unset variables and returns non-zero in normal paths:
     # it cannot run under `set -u` / `set -e`. The label size is passed as an
     # argument because the tree defaults to Int32, which is not the ABI the
     # plugins and preCICE were validated against.
     set +eu
     # shellcheck disable=SC1091
-    . "$FOAM_SRC/etc/bashrc" "WM_LABEL_SIZE=$FOAM_LABEL_SIZE"
+    . "$FOAM_TREE/etc/bashrc" "WM_LABEL_SIZE=$FOAM_LABEL_SIZE"
     set -eu
-    export WM_PROJECT_DIR="$FOAM_SRC"
+    export WM_PROJECT_DIR="$FOAM_TREE"
     export WM_NCOMPPROCS
 
     [ "${WM_LABEL_SIZE:-}" = "$FOAM_LABEL_SIZE" ] \
         || die "WM_LABEL_SIZE=${WM_LABEL_SIZE:-unset}, wanted $FOAM_LABEL_SIZE"
-    [ "$WM_PROJECT_DIR" = "$FOAM_SRC" ] || die "etc/bashrc moved WM_PROJECT_DIR"
+    [ "$WM_PROJECT_DIR" = "$FOAM_TREE" ] || die "etc/bashrc moved WM_PROJECT_DIR"
 
     # Plugins go to a private prefix: the default FOAM_USER_LIBBIN is shared
     # with any other OpenFOAM of the same version installed on this machine.
@@ -197,6 +316,12 @@ foam_env()
     mkdir -p "$FOAM_USER_LIBBIN" "$FOAM_USER_APPBIN"
     export LD_LIBRARY_PATH="$FOAM_USER_LIBBIN:${LD_LIBRARY_PATH:-}"
 
+    # foamEtcFile looks in $WM_PROJECT_SITE/etc before the tree's own etc/:
+    # the config.sh/{scotch,metis,FFTW} written by stage_deps live there, so
+    # the upstream files stay untouched.
+    export WM_PROJECT_SITE="$EXT_PREFIX/site"
+    export LD_LIBRARY_PATH="$EXT_PREFIX/scotch/lib:$EXT_PREFIX/metis/lib:$EXT_PREFIX/fftw/lib64:${LD_LIBRARY_PATH:-}"
+
     log "env: $WM_PROJECT $WM_PROJECT_VERSION $WM_OPTIONS"
 }
 
@@ -204,7 +329,7 @@ stage_wmake()
 {
     foam_env
     log "wmake: building the build system"
-    ( cd "$FOAM_SRC/wmake" && ./Allwmake ) >>"$LOG" 2>&1
+    "$FOAM_TREE/wmake/src/Allmake" >>"$LOG" 2>&1 || die "wmake tools failed (see $LOG)"
 }
 
 # src/ is built whole on purpose. The ordered subset in the plan (§2.1) is what a *distribution* should contain, but the
@@ -212,10 +337,11 @@ stage_wmake()
 # wmake does not resolve inter-library dependencies.
 stage_src()
 {
+    stage_deps
     foam_env
     local start; start=$(date +%s)
     log "src: building all of src/ (this is the expensive stage)"
-    ( cd "$FOAM_SRC/src" && ./Allwmake -j -s -q ) >>"$LOG" 2>&1
+    ( cd "$FOAM_TREE/src" && ./Allwmake -j -s -q ) >>"$LOG" 2>&1
     log "src: done in $(( $(date +%s) - start ))s"
 }
 
@@ -233,7 +359,7 @@ app_dir()
             printf '%s\n' "$d"
             return 0
         fi
-    done < <(find "$FOAM_SRC/applications" -type d -name "$1")
+    done < <(find "$FOAM_TREE/applications" -type d -name "$1")
 }
 
 stage_apps()
@@ -246,7 +372,7 @@ stage_apps()
         if [ -z "$dir" ]; then
             missing="$missing $app"
         else
-            log "apps: $app -> ${dir#"$FOAM_SRC"/}"
+            log "apps: $app -> ${dir#"$FOAM_TREE"/}"
         fi
     done
     [ -z "$missing" ] || die "applications not found in this tag:$missing"
@@ -263,7 +389,7 @@ stage_apps()
 stage_libs_check()
 {
     foam_env
-    local libdir="$FOAM_SRC/platforms/$WM_OPTIONS/lib"
+    local libdir="$FOAM_TREE/platforms/$WM_OPTIONS/lib"
     local missing=""
     for lib in $EXPECTED_LIBS; do
         [ -f "$libdir/$lib.so" ] || missing="$missing $lib"
@@ -307,7 +433,7 @@ stage_tarball()
     foam_env
     local name="aeroelast-cfd"
     local version
-    version="$FOAM_TAG-$(git -C "$FOAM_SRC" rev-parse --short HEAD)"
+    version="$FOAM_TAG-$(git -C "$FOAM_TREE" rev-parse --short HEAD)"
     local root="$DIST/$name-$version"
     local prefix="$root/opt/$name"
 
@@ -315,22 +441,30 @@ stage_tarball()
     rm -rf "$root"
     mkdir -p "$prefix"/{bin,etc,platforms/"$WM_OPTIONS"/{bin,lib}}
 
-    cp -a "$FOAM_SRC/etc/." "$prefix/etc/"
-    cp -a "$FOAM_SRC/bin/." "$prefix/bin/"
+    cp -a "$FOAM_TREE/etc/." "$prefix/etc/"
+    cp -a "$FOAM_TREE/bin/." "$prefix/bin/"
     # Only the applications that were actually built, not every leftover binary.
     for app in $APPS; do
-        find "$FOAM_SRC/platforms/$WM_OPTIONS/bin" -maxdepth 1 -name "$app" \
+        find "$FOAM_TREE/platforms/$WM_OPTIONS/bin" -maxdepth 1 -name "$app" \
             -exec cp -a {} "$prefix/platforms/$WM_OPTIONS/bin/" \;
     done
     # Library closure of those applications plus the plugin dependencies.
-    cp -a "$FOAM_SRC/platforms/$WM_OPTIONS/lib/." "$prefix/platforms/$WM_OPTIONS/lib/"
+    cp -a "$FOAM_TREE/platforms/$WM_OPTIONS/lib/." "$prefix/platforms/$WM_OPTIONS/lib/"
+    # scotch/metis/fftw built by stage_deps (64-bit): flat next to the OpenFOAM libs.
+    cp -a "$EXT_PREFIX"/scotch/lib/lib*.so* "$EXT_PREFIX"/metis/lib/lib*.so* \
+        "$EXT_PREFIX"/fftw/lib64/lib*.so* "$prefix/platforms/$WM_OPTIONS/lib/"
     # The plugins are part of the distribution (and of its corresponding source).
     [ -d "$FOAM_USER_LIBBIN" ] || die "tarball: no plugin libraries in $FOAM_USER_LIBBIN (run the plugins stage)"
     cp -a "$FOAM_USER_LIBBIN/." "$prefix/platforms/$WM_OPTIONS/lib/"
 
-    # OpenFOAM ships its licence as COPYING (GPL-3.0), not LICENSE.
-    [ -f "$FOAM_SRC/COPYING" ] || die "tarball: no $FOAM_SRC/COPYING"
-    cp "$FOAM_SRC/COPYING" "$prefix/COPYING"
+    # The licence file name varies by release (COPYING, LICENSE.md): ship
+    # whichever the tree has, and fail if it has none.
+    local lic=""
+    for f in COPYING LICENSE.md LICENSE; do
+        [ -f "$FOAM_TREE/$f" ] && { lic="$f"; break; }
+    done
+    [ -n "$lic" ] || die "tarball: no licence file in $FOAM_TREE"
+    cp "$FOAM_TREE/$lic" "$prefix/$lic"
 
     # GPL corresponding source for what is not upstream: the plugins, at the
     # exact commit that was built, without build products.
@@ -350,11 +484,13 @@ stage_tarball()
 This distribution is a reduced build of OpenFOAM (GPL-3.0-or-later).
 It is NOT OpenFOAM as distributed by OpenCFD Ltd or the OpenFOAM Foundation.
 "OpenFOAM" is a registered trade mark; the name is used here descriptively only.
+Bundled third-party libraries (built from source, 64-bit integers): SCOTCH and
+PT-SCOTCH (CeCILL-C), METIS 5.1.0 (Apache-2.0), FFTW 3.3.10 (GPL-2.0-or-later).
 EOF
 
     {
         echo "tag:        $FOAM_TAG"
-        echo "commit:     $(git -C "$FOAM_SRC" rev-parse HEAD)"
+        echo "commit:     $(git -C "$FOAM_TREE" rev-parse HEAD)"
         echo "platform:   $WM_OPTIONS"
         echo "plugins:    $plugins_rev (openfoam-fsi-plugins-src.tar.xz)"
         echo "compiler:   $(${WM_CXX:-g++} --version | head -1)"
@@ -378,10 +514,10 @@ EOF
 
 stage_clean()
 {
-    [ -f "$FOAM_SRC/Allwclean" ] || die "nothing to clean at $FOAM_SRC"
+    [ -f "$FOAM_TREE/Allwclean" ] || die "nothing to clean at $FOAM_TREE"
     foam_env
-    ( cd "$FOAM_SRC" && ./Allwclean ) >>"$LOG" 2>&1
-    log "clean: $FOAM_SRC"
+    ( cd "$FOAM_TREE" && ./Allwclean ) >>"$LOG" 2>&1
+    log "clean: $FOAM_TREE"
 }
 
 # ------------------------------------------------------------------ main ----
@@ -389,6 +525,7 @@ stage_clean()
 case "${1:-all}" in
     --list-apps) for app in $APPS; do echo "$app"; done ;;
     check)   stage_check ;;
+    deps)    stage_check; stage_deps ;;
     clone)   stage_check; stage_clone ;;
     src)     stage_check; stage_clone; stage_wmake; stage_src ;;
     apps)    stage_check; stage_clone; stage_apps ;;
