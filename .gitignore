@@ -1,0 +1,3 @@
+# Reduced-OpenFOAM build log (tools/build-minimal-openfoam.sh)
+build-minimal-openfoam.log
+dist/
