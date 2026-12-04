@@ -14,6 +14,14 @@
 #   tools/build-minimal-openfoam.sh --list-apps    # print the app set
 #   tools/build-minimal-openfoam.sh clean
 #
+#   tools/build-minimal-openfoam.sh configure      # detect system deps, write build.conf
+#
+# `configure` decides, per dependency, between the system copy and a build from
+# source (into $EXT_PREFIX). It checks what the build needs, not just presence:
+# scotch and metis must have 64-bit integers, which distro packages usually do
+# not. PREFER=source forces everything from source (use it for releases);
+# WITH_SCOTCH|WITH_METIS|WITH_FFTW=system|source overrides one dependency.
+#
 # Environment:
 #   FOAM_TAG     OpenFOAM tag to build          (default OpenFOAM-v2606)
 #   FOAM_TREE     checkout directory             (default $HOME/src/openfoam-min)  (not FOAM_SRC: etc/bashrc overwrites that name)
@@ -65,6 +73,17 @@ SCOTCH_REF="${SCOTCH_REF:-v7.0.18}"
 METIS_URL="${METIS_URL:-https://karypis.github.io/glaros/files/sw/metis/metis-5.1.0.tar.gz}"
 FFTW_URL="${FFTW_URL:-https://fftw.org/fftw-3.3.10.tar.gz}"
 LOG="$REPO_DIR/build-minimal-openfoam.log"
+CONF="${BUILD_CONF:-$REPO_DIR/build.conf}"
+
+# Per-dependency decision, written by the `configure` stage: system | source.
+# Override any of them from the environment (WITH_SCOTCH=source ...) or load
+# the saved result. Default when nothing is configured: build from source, so a
+# machine without the packages still works.
+# shellcheck disable=SC1090
+[ -f "$CONF" ] && . "$CONF"
+SCOTCH_MODE="${WITH_SCOTCH:-${SCOTCH_MODE:-source}}"
+METIS_MODE="${WITH_METIS:-${METIS_MODE:-source}}"
+FFTW_MODE="${WITH_FFTW:-${FFTW_MODE:-source}}"
 
 # Libraries every plugin Make/options asks for, plus the runtime-only ones
 # (functionObjects, parallel decompose) that come from the case dictionaries.
@@ -136,6 +155,88 @@ need()
 
 # ---------------------------------------------------------------- stages ----
 
+
+# -------------------------------------------------------------- configure ----
+# Each detect_* prints "system" or "source: <reason>" and never fails.
+
+find_header()  # find_header <name> <dirs...> -> first existing path
+{
+    local name="$1" d; shift
+    for d in "$@"; do [ -f "$d/$name" ] && { printf '%s\n' "$d/$name"; return 0; }; done
+    return 1
+}
+
+SYS_INC="/usr/include /usr/local/include /usr/include/scotch /usr/include/openmpi-x86_64 /usr/include/openmpi-x86_64/scotch /usr/include/x86_64-linux-gnu /usr/include/x86_64-linux-gnu/openmpi"
+SYS_LIB="/usr/lib64 /usr/lib /usr/local/lib /usr/lib/x86_64-linux-gnu /usr/lib64/openmpi/lib"
+
+find_lib()  # find_lib <libname-without-lib-or-ext>
+{
+    local d
+    for d in $SYS_LIB; do
+        for f in "$d"/lib"$1".so "$d"/lib"$1".so.*; do
+            [ -e "$f" ] && return 0
+        done
+    done
+    return 1
+}
+
+detect_scotch()
+{
+    local h
+    # shellcheck disable=SC2086
+    h=$(find_header scotch.h $SYS_INC) || { echo "source: no scotch.h"; return; }
+    grep -Eq 'typedef +(int64_t|long) +SCOTCH_Num' "$h" \
+        || { echo "source: $h has 32-bit SCOTCH_Num (need 64)"; return; }
+    # shellcheck disable=SC2086
+    find_header ptscotch.h $SYS_INC >/dev/null \
+        || { echo "source: no ptscotch.h"; return; }
+    if ! find_lib scotch || ! find_lib ptscotch; then
+        echo "source: no libscotch/libptscotch"; return
+    fi
+    echo system
+}
+
+detect_metis()
+{
+    local h
+    # shellcheck disable=SC2086
+    h=$(find_header metis.h $SYS_INC) || { echo "source: no metis.h (a metis64.h package is not found by OpenFOAM)"; return; }
+    grep -Eq '^#define +IDXTYPEWIDTH +64' "$h" \
+        || { echo "source: $h has 32-bit idx_t (need 64)"; return; }
+    find_lib metis || { echo "source: no libmetis"; return; }
+    echo system
+}
+
+detect_fftw()
+{
+    # shellcheck disable=SC2086
+    find_header fftw3.h $SYS_INC >/dev/null || { echo "source: no fftw3.h"; return; }
+    find_lib fftw3 || { echo "source: no libfftw3"; return; }
+    echo system
+}
+
+stage_configure()
+{
+    local prefer="${PREFER:-system}"
+    local d res
+    log "configure: PREFER=$prefer"
+    {
+        echo "# Written by 'build-minimal-openfoam.sh configure' on $(date -u +%Y-%m-%dT%H:%M:%SZ)."
+        echo "# Edit freely or override with WITH_<DEP>=system|source."
+    } > "$CONF"
+    for d in scotch metis fftw; do
+        res=$("detect_$d")
+        if [ "$prefer" = source ]; then
+            res="source: PREFER=source"
+        fi
+        log "configure: $d -> $res"
+        printf '%s_MODE=%s\n' "$(printf '%s' "$d" | tr '[:lower:]' '[:upper:]')" "${res%%:*}" >> "$CONF"
+    done
+    log "configure: wrote $CONF"
+    # MPI and the toolchain are not built from source yet (planned for release
+    # builds): they are required from the system and checked by `check`.
+}
+
 # ----------------------------------------------------------- dependencies ----
 # Built once into $EXT_PREFIX; every step is skipped if its result exists.
 
@@ -206,16 +307,22 @@ dep_fftw()
 
 stage_deps()
 {
-    dep_scotch
-    dep_metis
-    dep_fftw
+    log "deps: scotch=$SCOTCH_MODE metis=$METIS_MODE fftw=$FFTW_MODE"
+    [ "$SCOTCH_MODE" = source ] && dep_scotch
+    [ "$METIS_MODE" = source ] && dep_metis
+    [ "$FFTW_MODE" = source ] && dep_fftw
 
     # Point the tree at them without editing its own etc/ (see foam_env).
+    # "system" is the value the tree's have_* scripts take for a system search.
     local cfg="$EXT_PREFIX/site/etc/config.sh"
     mkdir -p "$cfg"
-    printf 'export SCOTCH_ARCH_PATH="%s"\n' "$EXT_PREFIX/scotch" > "$cfg/scotch"
-    printf 'export METIS_ARCH_PATH="%s"\n'  "$EXT_PREFIX/metis"  > "$cfg/metis"
-    printf 'export FFTW_ARCH_PATH="%s"\n'   "$EXT_PREFIX/fftw"   > "$cfg/FFTW"
+    local sp mp fp
+    if [ "$SCOTCH_MODE" = source ]; then sp="$EXT_PREFIX/scotch"; else sp=system; fi
+    if [ "$METIS_MODE" = source ]; then mp="$EXT_PREFIX/metis"; else mp=system; fi
+    if [ "$FFTW_MODE" = source ]; then fp="$EXT_PREFIX/fftw"; else fp=/usr; fi
+    printf 'export SCOTCH_ARCH_PATH="%s"\n' "$sp" > "$cfg/scotch"
+    printf 'export METIS_ARCH_PATH="%s"\n'  "$mp" > "$cfg/metis"
+    printf 'export FFTW_ARCH_PATH="%s"\n'   "$fp" > "$cfg/FFTW"
 
     # Verify with the tree's own detection, not by assumption: a silent
     # "skip scotch" is exactly the failure this stage exists to prevent.
@@ -451,8 +558,11 @@ stage_tarball()
     # Library closure of those applications plus the plugin dependencies.
     cp -a "$FOAM_TREE/platforms/$WM_OPTIONS/lib/." "$prefix/platforms/$WM_OPTIONS/lib/"
     # scotch/metis/fftw built by stage_deps (64-bit): flat next to the OpenFOAM libs.
-    cp -a "$EXT_PREFIX"/scotch/lib/lib*.so* "$EXT_PREFIX"/metis/lib/lib*.so* \
-        "$EXT_PREFIX"/fftw/lib64/lib*.so* "$prefix/platforms/$WM_OPTIONS/lib/"
+    # System-provided ones are not bundled here (a release build uses
+    # PREFER=source so that everything is).
+    for d in "$EXT_PREFIX"/scotch/lib "$EXT_PREFIX"/metis/lib "$EXT_PREFIX"/fftw/lib64; do
+        [ -d "$d" ] && cp -a "$d"/lib*.so* "$prefix/platforms/$WM_OPTIONS/lib/"
+    done
     # The plugins are part of the distribution (and of its corresponding source).
     [ -d "$FOAM_USER_LIBBIN" ] || die "tarball: no plugin libraries in $FOAM_USER_LIBBIN (run the plugins stage)"
     cp -a "$FOAM_USER_LIBBIN/." "$prefix/platforms/$WM_OPTIONS/lib/"
@@ -525,6 +635,7 @@ stage_clean()
 case "${1:-all}" in
     --list-apps) for app in $APPS; do echo "$app"; done ;;
     check)   stage_check ;;
+    configure) stage_check; stage_configure ;;
     deps)    stage_check; stage_deps ;;
     clone)   stage_check; stage_clone ;;
     src)     stage_check; stage_clone; stage_wmake; stage_src ;;

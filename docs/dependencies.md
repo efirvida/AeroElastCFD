@@ -72,3 +72,21 @@ Notas por distro:
 Toolchain aislado (gcc, openmpi, flex, zlib, scotch, fftw desde conda-forge),
 útil para fijar un gcc más antiguo que el del sistema. Cada variante usaría su
 propio `FOAM_TREE` y el mismo `WM_OPTIONS`. Aún no implementada.
+
+## `configure`: sistema o fuente
+
+`tools/build-minimal-openfoam.sh configure` decide por dependencia (scotch,
+metis, fftw) entre la copia del sistema y compilarla desde fuente, y guarda el
+resultado en `build.conf` (ignorado por git). Comprueba lo que el build
+necesita, no solo que exista: scotch y metis deben tener enteros de 64 bits, y
+los paquetes de las distros suelen ser de 32.
+
+- `PREFER=source` fuerza todo desde fuente (para releases independientes del SO).
+- `WITH_SCOTCH|WITH_METIS|WITH_FFTW=system|source` fuerza una sola.
+- Sin `build.conf`, el valor por defecto es compilar desde fuente.
+- La cadena de herramientas y MPI **no** se compilan desde fuente todavía: se
+  exigen del sistema (ver tabla). Compilar OpenMPI está previsto para los
+  releases.
+
+Resultado en Fedora 44 (2026-12-04): scotch → fuente (32 bits), metis → fuente
+(el paquete instala `metis64.h`), fftw → sistema.
