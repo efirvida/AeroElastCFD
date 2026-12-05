@@ -3,7 +3,8 @@
 # Orchestration only: ordering and "already done" tracking. Every step is a
 # script in scripts/ (runnable by hand, idempotent); versions live in
 # versions.conf; shared paths in scripts/common.sh. To add a dependency: write
-# scripts/dep-X.sh and add it to DEPS and to the prerequisites of deps-site.
+# scripts/dep-X.sh and add it to DEPS (OpenFOAM needs it) or EXTRA_DEPS (only
+# the plugins need it, so it does not invalidate the OpenFOAM chain).
 #
 # Paths and tags are read from the environment by the scripts (FOAM_TREE,
 # EXT_PREFIX, PLUGINS_DIR, FOAM_TAG, WM_NCOMPPROCS, EXTRA_APPS, ...).
@@ -16,6 +17,9 @@ PREFIX     ?= /opt/aeroelast-cfd
 export BUILD_ROOT PREFIX
 
 DEPS = dep-openmpi dep-scotch dep-metis dep-fftw
+# Needed only by the adapter plugin, so it does not invalidate the OpenFOAM
+# chain when it is added or rebuilt.
+EXTRA_DEPS = dep-boost dep-eigen dep-libxml2 dep-petsc dep-precice
 
 .DEFAULT_GOAL := help
 .PHONY: help all dev release check configure reconfigure deps src apps plugins \
@@ -29,7 +33,7 @@ help:
 	@echo "make install    copy the staged package to PREFIX (default /opt/aeroelast-cfd)"
 	@echo "make where      BUILD_ROOT and the space it uses    make status   steps done"
 	@echo "make clean      wipe OpenFOAM build products"
-	@echo "variables:      BUILD_ROOT PREFIX PLUGINS_DIR FOAM_TAG PREFER WITH_SCOTCH ..."
+	@echo "variables:      BUILD_ROOT PREFIX PLUGINS_DIR FOAM_TAG PREFER WITH_SCOTCH WITH_BOOST WITH_PRECICE ..."
 	@echo "docs:           docs/dependencies.md"
 
 dev all: verify
@@ -42,7 +46,7 @@ check:
 configure:
 	rm -f $(STAMPS)/configure
 	$(MAKE) $(STAMPS)/configure
-deps:      $(STAMPS)/deps-site
+deps:      $(STAMPS)/deps-site $(addprefix $(STAMPS)/,$(EXTRA_DEPS))
 src:       $(STAMPS)/openfoam-src
 apps:      $(STAMPS)/openfoam-apps
 plugins:   $(STAMPS)/plugins
@@ -53,13 +57,20 @@ install:   $(STAMPS)/package
 
 $(STAMPS)/configure:                         $(STAMPS)/check
 $(addprefix $(STAMPS)/,$(DEPS)):             $(STAMPS)/configure
-# ptscotch compiles against MPI, so MPI comes first.
+$(addprefix $(STAMPS)/,$(EXTRA_DEPS)):       $(STAMPS)/configure
+# ptscotch compiles against MPI, so MPI comes first. preCICE needs MPI, PETSc
+# and its own build dependencies; PETSc needs MPI too.
 $(STAMPS)/dep-scotch:                         $(STAMPS)/dep-openmpi
+$(STAMPS)/dep-petsc:                          $(STAMPS)/dep-openmpi
+$(STAMPS)/dep-precice:                        $(STAMPS)/dep-openmpi \
+                                             $(STAMPS)/dep-boost $(STAMPS)/dep-eigen \
+                                             $(STAMPS)/dep-libxml2 $(STAMPS)/dep-petsc
 $(STAMPS)/openfoam-clone:                    $(STAMPS)/check
 $(STAMPS)/deps-site:                         $(addprefix $(STAMPS)/,$(DEPS)) $(STAMPS)/openfoam-clone
 $(STAMPS)/openfoam-src:                      $(STAMPS)/deps-site
 $(STAMPS)/openfoam-apps:                     $(STAMPS)/openfoam-src
-$(STAMPS)/plugins:                           $(STAMPS)/openfoam-apps
+# The adapter plugin links libprecice, so it is a hard prerequisite of plugins.
+$(STAMPS)/plugins:                           $(STAMPS)/openfoam-apps $(STAMPS)/dep-precice
 $(STAMPS)/verify:                            $(STAMPS)/plugins
 $(STAMPS)/package:                           $(STAMPS)/verify
 
@@ -76,7 +87,8 @@ release:
 	$(MAKE) PREFER=source package
 
 reconfigure:
-	rm -f $(STAMPS)/configure $(addprefix $(STAMPS)/,$(DEPS)) $(STAMPS)/deps-site
+	rm -f $(STAMPS)/configure $(addprefix $(STAMPS)/,$(DEPS)) \
+	      $(addprefix $(STAMPS)/,$(EXTRA_DEPS)) $(STAMPS)/deps-site
 
 clean:
 	scripts/clean.sh
@@ -91,5 +103,5 @@ where:
 	@du -sh $(BUILD_ROOT) 2>/dev/null; df -h $(BUILD_ROOT) 2>/dev/null | tail -1 || true
 
 status:
-	@for s in check configure $(DEPS) openfoam-clone deps-site openfoam-src openfoam-apps plugins verify package; do \
+	@for s in check configure $(DEPS) $(EXTRA_DEPS) openfoam-clone deps-site openfoam-src openfoam-apps plugins verify package; do \
 	    if [ -f $(STAMPS)/$$s ]; then echo "  done  $$s"; else echo "  ----  $$s"; fi; done

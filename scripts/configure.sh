@@ -55,6 +55,108 @@ detect_fftw()
     echo system
 }
 
+# preCICE 3.5 requires Boost >= 1.83 and finds it in CONFIG mode, so the CMake
+# package (installed by `b2 install`) is required, not just the headers.
+detect_boost()
+{
+    local base cfg dir v major minor
+    for base in /usr/lib /usr/lib64 /usr/local/lib /usr/local/lib64 /usr/share; do
+        for cfg in "$base"/cmake/Boost-*/BoostConfig.cmake; do
+            [ -f "$cfg" ] || continue
+            dir=$(dirname "$cfg")
+            v=${dir##*/Boost-}
+            major=${v%%.*}
+            minor=${v#*.}; minor=${minor%%.*}
+            case "$major$minor" in ''|*[!0-9]*) continue ;; esac
+            if [ "$major" -gt 1 ] || { [ "$major" -eq 1 ] && [ "$minor" -ge 83 ]; }; then
+                echo system
+                return
+            fi
+        done
+    done
+    echo "source: Boost >= 1.83 CMake config not found"
+}
+
+detect_eigen()
+{
+    local pc v major minor
+    command -v pkg-config >/dev/null 2>&1 || { echo "source: no pkg-config"; return; }
+    pkg-config --exists eigen3 || { echo "source: Eigen3 pkg-config file not found"; return; }
+    pc=$(pkg-config --variable=pcfiledir eigen3)
+    case "$pc" in "$EIGEN_PREFIX"/*) echo "source: only the in-tree Eigen3 is visible"; return ;; esac
+    v=$(pkg-config --modversion eigen3)
+    major=${v%%.*}
+    minor=${v#*.}; minor=${minor%%.*}
+    case "$major$minor" in ''|*[!0-9]*) echo "source: cannot parse Eigen3 version '$v'"; return ;; esac
+    if [ "$major" -lt 3 ] || { [ "$major" -eq 3 ] && [ "$minor" -lt 4 ]; }; then
+        echo "source: Eigen3 $v is older than 3.4"
+        return
+    fi
+    echo system
+}
+
+detect_libxml2()
+{
+    local pc
+    command -v pkg-config >/dev/null 2>&1 || { echo "source: no pkg-config"; return; }
+    pkg-config --exists libxml-2.0 || { echo "source: libxml-2.0 pkg-config file not found"; return; }
+    pc=$(pkg-config --variable=pcfiledir libxml-2.0)
+    case "$pc" in "$LIBXML2_PREFIX"/*) echo "source: only the in-tree libxml2 is visible"; return ;; esac
+    echo system
+}
+
+# PETSc is needed by preCICE for the global-iterative RBF mappings. Reusing a
+# system PETSc is only safe when MPI also comes from the system; a source MPI
+# must be matched by a source PETSc.
+detect_petsc()
+{
+    local pc v major minor
+    [ "$MPI_MODE" = system ] \
+        || { echo "source: MPI is from source, PETSc must match it"; return; }
+    command -v pkg-config >/dev/null 2>&1 || { echo "source: no pkg-config"; return; }
+    pkg-config --exists PETSc || { echo "source: PETSc.pc not found"; return; }
+    pc=$(pkg-config --variable=pcfiledir PETSc)
+    case "$pc" in "$PETSC_PREFIX"/*) echo "source: only the in-tree PETSc is visible"; return ;; esac
+    v=$(pkg-config --modversion PETSc)
+    major=${v%%.*}
+    minor=${v#*.}; minor=${minor%%.*}
+    case "$major$minor" in ''|*[!0-9]*) echo "source: cannot parse PETSc version '$v'"; return ;; esac
+    if [ "$major" -lt 3 ] || { [ "$major" -eq 3 ] && [ "$minor" -lt 19 ]; }; then
+        echo "source: PETSc $v is older than 3.19"
+        return
+    fi
+    echo system
+}
+
+# preCICE is only needed by the OpenFOAM adapter plugin, but its major version
+# must match the adapter API (v3).
+detect_precice()
+{
+    local pc libdir v major minor
+    command -v pkg-config >/dev/null 2>&1 || { echo "source: no pkg-config"; return; }
+    pkg-config --exists libprecice || { echo "source: libprecice.pc not found"; return; }
+    pc=$(pkg-config --variable=pcfiledir libprecice)
+    case "$pc" in "$PRECICE_PREFIX"/*) echo "source: only the in-tree preCICE is visible"; return ;; esac
+    v=$(pkg-config --modversion libprecice)
+    major=${v%%.*}
+    minor=${v#*.}; minor=${minor%%.*}
+    case "$major$minor" in ''|*[!0-9]*) echo "source: cannot parse preCICE version '$v'"; return ;; esac
+    if [ "$major" -ne 3 ] || [ "$minor" -lt 5 ]; then
+        echo "source: preCICE $v is not 3.5.x (adapter pin)"
+        return
+    fi
+    # The default build enables PETSc mappings; a system preCICE built without
+    # it would silently lose rbf-global-iterative, so prefer the local build.
+    if [ "${PRECICE_PETSC:-ON}" != OFF ]; then
+        libdir=$(pkg-config --variable=libdir libprecice)
+        if [ -e "$libdir/libprecice.so" ] && ! ldd "$libdir/libprecice.so" 2>/dev/null | grep -q 'libpetsc'; then
+            echo "source: system preCICE was built without PETSc"
+            return
+        fi
+    fi
+    echo system
+}
+
 MPI_DIRS="/usr/lib64/openmpi/bin /usr/lib/x86_64-linux-gnu/openmpi/bin /usr/lib64/mpi/gcc/openmpi4/bin /usr/lib64/mpi/gcc/openmpi5/bin /opt/openmpi/bin /usr/local/bin"
 
 # Prints "system:<bindir>" or "source: <reason>". Only Open MPI >= 4 counts: the
@@ -83,10 +185,11 @@ log "configure: PREFER=$prefer"
 } > "$CONF"
 res=$(detect_mpi)
 [ "$prefer" != source ] || res="source: PREFER=source"
+MPI_MODE=${res%%:*}
 log "configure: mpi -> $res"
-printf 'MPI_MODE=%s\n' "${res%%[:]*}" >> "$CONF"
-case "$res" in system:*) printf 'MPI_BIN=%s\n' "${res#system:}" >> "$CONF" ;; esac
-for d in scotch metis fftw; do
+printf 'MPI_MODE=%s\n' "$MPI_MODE" >> "$CONF"
+case "$res" in system:*) MPI_BIN=${res#system:}; printf 'MPI_BIN=%s\n' "$MPI_BIN" >> "$CONF" ;; esac
+for d in scotch metis fftw boost eigen libxml2 petsc precice; do
     res=$("detect_$d")
     [ "$prefer" != source ] || res="source: PREFER=source"
     log "configure: $d -> $res"

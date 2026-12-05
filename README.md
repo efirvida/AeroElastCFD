@@ -9,7 +9,11 @@ fluido de AeroElast. No es "OpenFOAM": la marca no puede usarse en el nombre.
   es el script monolítico anterior y se retira cuando el nuevo flujo reproduzca
   su resultado.
 - **Dependencias de build (por SO):** `docs/dependencies.md`.
-- **Plugins:** viven en `../openfoam-fsi-plugins` (no se mueven aquí).
+- **Plugins:** viven en `../openfoam-fsi-plugins` (no se mueven aquí ni se
+  clonan: `PLUGINS_DIR` apunta a ese checkout relativo). El adaptador enlaza
+  `libprecice`, así que `make dev` compila antes `dep-precice` (preCICE 3.5.0
+  desde fuente si `pkg-config libprecice` no lo encuentra) y sus dependencias
+  Boost/Eigen/libxml2/PETSc si el sistema no las tiene.
 - **Entorno:** PC local. SDumont no se usa para este proyecto.
 
 ## Siguiente paso

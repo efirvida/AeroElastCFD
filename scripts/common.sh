@@ -10,6 +10,8 @@
 #                    (not FOAM_SRC: etc/bashrc overwrites that name)
 #     EXT_PREFIX     deps built from source   (default $BUILD_ROOT/ext)
 #     PLUGINS_BUILD  where the plugins install (default $BUILD_ROOT/plugins)
+#     PETSC_PREFIX   PETSc built from source    (default $EXT_PREFIX/petsc)
+#     PRECICE_PREFIX preCICE built from source (default $EXT_PREFIX/precice)
 #     DIST           release output           (default $BUILD_ROOT/dist)
 #     LOG            build log                (default $BUILD_ROOT/build.log)
 #   PLUGINS_DIR    plugins repository         (default ../openfoam-fsi-plugins)
@@ -34,6 +36,11 @@ FOAM_TREE="${FOAM_TREE:-$BUILD_ROOT/openfoam}"
 EXT_PREFIX="${EXT_PREFIX:-$BUILD_ROOT/ext}"
 PLUGINS_DIR="${PLUGINS_DIR:-$REPO_DIR/../openfoam-fsi-plugins}"
 PLUGINS_BUILD="${PLUGINS_BUILD:-$BUILD_ROOT/plugins}"
+BOOST_PREFIX="${BOOST_PREFIX:-$EXT_PREFIX/boost}"
+EIGEN_PREFIX="${EIGEN_PREFIX:-$EXT_PREFIX/eigen}"
+LIBXML2_PREFIX="${LIBXML2_PREFIX:-$EXT_PREFIX/libxml2}"
+PETSC_PREFIX="${PETSC_PREFIX:-$EXT_PREFIX/petsc}"
+PRECICE_PREFIX="${PRECICE_PREFIX:-$EXT_PREFIX/precice}"
 DIST="${DIST:-$BUILD_ROOT/dist}"
 WM_NCOMPPROCS="${WM_NCOMPPROCS:-$(nproc)}"
 EXTRA_APPS="${EXTRA_APPS:-}"
@@ -59,6 +66,52 @@ fi
 SCOTCH_MODE="${WITH_SCOTCH:-${SCOTCH_MODE:-source}}"
 METIS_MODE="${WITH_METIS:-${METIS_MODE:-source}}"
 FFTW_MODE="${WITH_FFTW:-${FFTW_MODE:-source}}"
+BOOST_MODE="${WITH_BOOST:-${BOOST_MODE:-source}}"
+EIGEN_MODE="${WITH_EIGEN:-${EIGEN_MODE:-source}}"
+LIBXML2_MODE="${WITH_LIBXML2:-${LIBXML2_MODE:-source}}"
+PETSC_MODE="${WITH_PETSC:-${PETSC_MODE:-source}}"
+PRECICE_MODE="${WITH_PRECICE:-${PRECICE_MODE:-source}}"
+
+# Source-built preCICE dependencies must be visible to CMake (Boost and Eigen
+# configs), pkg-config (libxml2 and PETSc) and the dynamic loader.
+if [ "$BOOST_MODE" = source ]; then
+    export CMAKE_PREFIX_PATH="$BOOST_PREFIX:${CMAKE_PREFIX_PATH:-}"
+    export LD_LIBRARY_PATH="$BOOST_PREFIX/lib:${LD_LIBRARY_PATH:-}"
+    export Boost_ROOT="$BOOST_PREFIX"
+fi
+if [ "$EIGEN_MODE" = source ]; then
+    export CMAKE_PREFIX_PATH="$EIGEN_PREFIX:${CMAKE_PREFIX_PATH:-}"
+    export Eigen3_ROOT="$EIGEN_PREFIX"
+fi
+[ "$LIBXML2_MODE" != source ] \
+    || export CMAKE_PREFIX_PATH="$LIBXML2_PREFIX:${CMAKE_PREFIX_PATH:-}"
+if [ "$LIBXML2_MODE" = source ]; then
+    export PKG_CONFIG_PATH="$LIBXML2_PREFIX/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
+    export LD_LIBRARY_PATH="$LIBXML2_PREFIX/lib:${LD_LIBRARY_PATH:-}"
+fi
+if [ "$EIGEN_MODE" = source ]; then
+    export PKG_CONFIG_PATH="$EIGEN_PREFIX/share/pkgconfig:${PKG_CONFIG_PATH:-}"
+fi
+if [ "$PETSC_MODE" = source ]; then
+    export PKG_CONFIG_PATH="$PETSC_PREFIX/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
+    export LD_LIBRARY_PATH="$PETSC_PREFIX/lib:${LD_LIBRARY_PATH:-}"
+    # Only advertise PETSC_DIR once the tree exists: PETSc's own configure
+    # rejects a PETSC_DIR that points to a missing directory.
+    [ ! -d "$PETSC_PREFIX" ] || export PETSC_DIR="$PETSC_PREFIX"
+else
+    petsc_libdir=$(pkg-config --variable=libdir PETSc 2>/dev/null || true)
+    [ -z "$petsc_libdir" ] || export LD_LIBRARY_PATH="$petsc_libdir:${LD_LIBRARY_PATH:-}"
+    unset petsc_libdir
+fi
+if [ "$PRECICE_MODE" = source ]; then
+    export PKG_CONFIG_PATH="$PRECICE_PREFIX/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
+    export LD_LIBRARY_PATH="$PRECICE_PREFIX/lib:${LD_LIBRARY_PATH:-}"
+    export PATH="$PRECICE_PREFIX/bin:$PATH"
+else
+    precice_libdir=$(pkg-config --variable=libdir libprecice 2>/dev/null || true)
+    [ -z "$precice_libdir" ] || export LD_LIBRARY_PATH="$precice_libdir:${LD_LIBRARY_PATH:-}"
+    unset precice_libdir
+fi
 
 log()
 {

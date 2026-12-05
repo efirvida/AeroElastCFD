@@ -6,12 +6,13 @@
 
 # MPI is not here on purpose: configure.sh decides between a system Open MPI and
 # building one (dep-openmpi.sh). Only the toolchain is required from the system.
-for t in git g++ flex bison cmake make curl tar xz; do need "$t"; done
+for t in git g++ flex bison cmake make curl tar xz pkg-config; do need "$t"; done
 
 # v2606 is C++14 (gcc >= 7.5). Very new compilers are untested against this tag.
 gccmajor=$(g++ -dumpversion | cut -d. -f1)
 [ "$gccmajor" -ge 8 ] || die "g++ $gccmajor is too old for $FOAM_TAG (need >= 7.5)"
-[ -d "$PLUGINS_DIR" ] || die "plugins repository not found: $PLUGINS_DIR (set PLUGINS_DIR)"
+# Local sibling checkout, not a clone: ../openfoam-fsi-plugins is the default.
+[ -d "$PLUGINS_DIR" ] || die "plugins repository not found: $PLUGINS_DIR (expected next to this repo; set PLUGINS_DIR)"
 
 # An OpenFOAM environment pointing somewhere else silently mixes ABIs.
 if [ -n "${WM_PROJECT_DIR:-}" ] && [ "$WM_PROJECT_DIR" != "$FOAM_TREE" ]; then
