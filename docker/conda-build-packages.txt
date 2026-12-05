@@ -1,0 +1,16 @@
+# conda-forge packages of the build environment (toolchain + libraries).
+gcc=12
+gxx=12
+flex
+bison
+cmake
+make
+pkg-config
+git
+zlib
+openmpi
+libboost-devel
+eigen
+libxml2-devel
+petsc=*=*real*
+precice=3.*

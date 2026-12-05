@@ -14,7 +14,10 @@
 BUILD_ROOT ?= $(CURDIR)/build
 STAMPS     ?= $(BUILD_ROOT)/stamps
 PREFIX     ?= /opt/aeroelast-cfd
-export BUILD_ROOT PREFIX
+# PREFIX is deliberately NOT exported: conda's pkg-config reads $PREFIX to
+# relocate its search path, which hides the whole conda environment from
+# configure. Only install.sh needs it, and gets it on its own command line.
+export BUILD_ROOT
 
 DEPS = dep-openmpi dep-scotch dep-metis dep-fftw
 # Needed only by the adapter plugin, so it does not invalidate the OpenFOAM
@@ -53,7 +56,7 @@ plugins:   $(STAMPS)/plugins
 verify:    $(STAMPS)/verify
 package:   $(STAMPS)/package
 install:   $(STAMPS)/package
-	scripts/install.sh
+	PREFIX=$(PREFIX) scripts/install.sh
 
 $(STAMPS)/configure:                         $(STAMPS)/check
 $(addprefix $(STAMPS)/,$(DEPS)):             $(STAMPS)/configure

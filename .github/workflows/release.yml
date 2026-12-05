@@ -1,20 +1,30 @@
 name: release
-# On a v* tag: build everything from source in the published image and attach
-# the tarball to a GitHub release. workflow_dispatch builds without releasing.
+# On a v* tag: build both flavours from source in the published images and
+# attach the tarballs to a GitHub release. workflow_dispatch builds without
+# releasing.
+#   standalone  everything from source, bundles its own Open MPI (any glibc>=2.28 linux)
+#   conda       built against conda-forge libraries; installs into a conda env
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
 
-env:
-  IMAGE: efirvida/aeroelast-cfd-build:alma8
-
 jobs:
   tarball:
     runs-on: ubuntu-latest
     timeout-minutes: 360
-    permissions:
-      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - flavour: standalone
+            image: efirvida/aeroelast-cfd-build:alma8
+            make: make release
+          - flavour: conda
+            image: efirvida/aeroelast-cfd-build:conda
+            # conda-forge provides MPI, Boost, Eigen, libxml2, PETSc, preCICE
+            # (scotch, metis, fftw are still built from source).
+            make: FLAVOUR=conda make package
     steps:
       - name: Free disk space (the build needs ~15 GB)
         run: |
@@ -27,34 +37,60 @@ jobs:
         with:
           repository: efirvida/openfoam-fsi-plugins
           path: openfoam-fsi-plugins
-      - name: Build (make release)
+      - name: Build (${{ matrix.make }})
         run: |
-          docker run --rm -v "$PWD":/work "$IMAGE" \
-            bash -c 'cd /work/AeroElastCFD && make release'
+          docker run --rm -e FLAVOUR=${{ matrix.flavour }} -v "$PWD":/work ${{ matrix.image }} \
+            bash -c 'cd /work/AeroElastCFD && ${{ matrix.make }}'
       - name: Build log tail (on failure)
         if: failure()
         run: |
           grep -nE 'rror|\*\*\*|No such|cannot' AeroElastCFD/build/build.log | tail -40 || true
           tail -40 AeroElastCFD/build/build.log || true
-      - name: Smoke test in bare containers (portability)
+      - name: Smoke test in bare containers (standalone)
+        if: matrix.flavour == 'standalone'
         run: AeroElastCFD/scripts/smoke.sh AeroElastCFD/build/dist/*.tar.xz ubuntu:22.04 debian:12 almalinux:8
+      - name: Smoke test in a fresh conda env (conda)
+        if: matrix.flavour == 'conda'
+        run: |
+          docker run --rm -v "$PWD":/work condaforge/miniforge3:latest bash -c '
+            set -e
+            . /opt/conda/etc/profile.d/conda.sh
+            conda create -y -q -n t python=3.12 >/dev/null
+            conda activate t
+            export OMPI_ALLOW_RUN_AS_ROOT=1 OMPI_ALLOW_RUN_AS_ROOT_CONFIRM=1
+            CONDA_DEFAULT_ENV=t bash /work/AeroElastCFD/conda/install.sh /work/AeroElastCFD/build/dist/*-conda.tar.xz
+            conda deactivate; conda activate t
+            for a in simpleFoam pimpleFoam blockMesh decomposePar; do $a -help >/dev/null; echo "ok $a"; done
+            mpirun --oversubscribe -np 2 simpleFoam -parallel -help >/dev/null && echo "ok parallel"
+          '
       - name: Checksums
         run: |
           ls -lh AeroElastCFD/build/dist/*.tar.xz
-          (cd AeroElastCFD/build/dist && sha256sum *.tar.xz > SHA256SUMS)
+          (cd AeroElastCFD/build/dist && sha256sum *.tar.xz > SHA256SUMS-${{ matrix.flavour }})
       - uses: actions/upload-artifact@v4
         with:
-          name: tarball
+          name: tarball-${{ matrix.flavour }}
           path: |
             AeroElastCFD/build/dist/*.tar.xz
-            AeroElastCFD/build/dist/SHA256SUMS
-            AeroElastCFD/conda/install.sh
+            AeroElastCFD/build/dist/SHA256SUMS-*
           retention-days: 7
-      - name: Publish release
-        if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v2
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: tarball
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - run: cat dist/SHA256SUMS-* > dist/SHA256SUMS && rm dist/SHA256SUMS-*
+      - uses: softprops/action-gh-release@v2
         with:
           files: |
-            AeroElastCFD/build/dist/*.tar.xz
-            AeroElastCFD/build/dist/SHA256SUMS
-            AeroElastCFD/conda/install.sh
+            dist/*.tar.xz
+            dist/SHA256SUMS
+            conda/install.sh

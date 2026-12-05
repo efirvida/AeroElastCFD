@@ -1,6 +1,7 @@
 name: build-image
-# Publishes efirvida/aeroelast-cfd-build. Needs two repository settings:
-# DOCKERHUB_USERNAME and DOCKERHUB_TOKEN (a Docker Hub access token, write scope).
+# Publishes efirvida/aeroelast-cfd-build (tags alma8 and conda). Needs the
+# repository variable DOCKERHUB_USERNAME and the secret DOCKERHUB_TOKEN (a
+# Docker Hub access token with write scope).
 on:
   push:
     branches: [main]
@@ -13,6 +14,14 @@ env:
 jobs:
   image:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - tag: alma8
+            file: docker/build.Dockerfile
+          - tag: conda
+            file: docker/conda.Dockerfile
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
@@ -23,10 +32,10 @@ jobs:
       - uses: docker/build-push-action@v6
         with:
           context: docker
-          file: docker/build.Dockerfile
+          file: ${{ matrix.file }}
           push: true
           tags: |
-            ${{ env.IMAGE }}:alma8
-            ${{ env.IMAGE }}:alma8-${{ github.sha }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+            ${{ env.IMAGE }}:${{ matrix.tag }}
+            ${{ env.IMAGE }}:${{ matrix.tag }}-${{ github.sha }}
+          cache-from: type=gha,scope=${{ matrix.tag }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.tag }}

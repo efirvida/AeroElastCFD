@@ -12,7 +12,8 @@
 
 foam_env
 name="aeroelast-cfd"
-version="$FOAM_TAG-$(git -C "$FOAM_TREE" rev-parse --short HEAD)"
+flavour=""; [ -z "${CONDA_PREFIX:-}" ] || [ "${FLAVOUR:-}" != conda ] || flavour="-conda"
+version="$FOAM_TAG-$(git -C "$FOAM_TREE" rev-parse --short HEAD)$flavour"
 root="$DIST/$name-$version"
 prefix="$root/opt/$name"
 platlib="$prefix/platforms/$WM_OPTIONS/lib"
@@ -45,6 +46,10 @@ cp -a "$FOAM_USER_LIBBIN/." "$platlib/"
 if [ "$MPI_MODE" = source ]; then
     mkdir -p "$prefix/ext"
     cp -a "$EXT_PREFIX/openmpi" "$prefix/ext/openmpi"
+elif [ -n "$flavour" ]; then
+    # conda flavour: MPI and the other libraries come from the user's
+    # environment (see conda-requirements.txt), not from the tarball.
+    cp "$SCRIPTS_DIR/../conda/runtime-requirements.txt" "$prefix/conda-requirements.txt"
 else
     log "package: WARNING MPI is the system one ($MPI_BIN): not bundled, tarball is NOT portable"
 fi
@@ -62,6 +67,10 @@ if [ -d "\$_aero_root/ext/openmpi" ]; then
     export LD_LIBRARY_PATH="\$OPAL_PREFIX/lib:\${LD_LIBRARY_PATH:-}"
 fi
 export PATH="\$_aero_root/bin:\$PATH"
+# conda flavour: libraries live in the environment this tree is activated from.
+if [ -n "\${CONDA_PREFIX:-}" ] && [ -f "\$_aero_root/conda-requirements.txt" ]; then
+    export LD_LIBRARY_PATH="\$CONDA_PREFIX/lib:\${LD_LIBRARY_PATH:-}"
+fi
 # etc/bashrc returns non-zero on normal paths; do not abort a strict-mode caller.
 . "\$_aero_root/etc/bashrc" WM_LABEL_SIZE=$FOAM_LABEL_SIZE || :
 export LD_LIBRARY_PATH="\$FOAM_LIBBIN:\$FOAM_LIBBIN/\$FOAM_MPI:\${LD_LIBRARY_PATH:-}"

@@ -16,6 +16,13 @@ repo=efirvida/AeroElastCFD
 [ -n "${CONDA_PREFIX:-}" ] || { echo "no active conda environment (conda activate <env> first)" >&2; exit 1; }
 [ "$CONDA_DEFAULT_ENV" != base ] || echo "warning: installing into the base environment" >&2
 
+# Default: the conda flavour (links against conda-forge libraries). Use
+# FLAVOUR=standalone for the tarball that bundles its own Open MPI.
+case "${FLAVOUR:-conda}" in
+    conda) FLAVOUR_SUFFIX="-conda" ;;
+    standalone) FLAVOUR_SUFFIX="" ;;
+    *) echo "FLAVOUR must be conda or standalone" >&2; exit 1 ;;
+esac
 arg="${1:-latest}"
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 if [ -f "$arg" ]; then
@@ -25,7 +32,9 @@ else
     else url="https://github.com/$repo/releases/download/$arg"; fi
     api="https://api.github.com/repos/$repo/releases/${arg/#v/tags/v}"
     [ "$arg" != latest ] || api="https://api.github.com/repos/$repo/releases/latest"
-    name=$(curl -fsSL "$api" | grep -o '"name": *"aeroelast-cfd-[^"]*\.tar\.xz"' | head -1 | sed 's/.*"\(aeroelast-cfd-[^"]*\)"/\1/')
+    names=$(curl -fsSL "$api" | grep -o '"name": *"aeroelast-cfd-[^"]*\.tar\.xz"' | sed 's/.*"\(aeroelast-cfd-[^"]*\)"/\1/')
+    if [ -n "$FLAVOUR_SUFFIX" ]; then name=$(printf '%s\n' "$names" | grep -- '-conda\.tar\.xz$' | head -1)
+    else name=$(printf '%s\n' "$names" | grep -v -- '-conda\.tar\.xz$' | head -1); fi
     [ -n "$name" ] || { echo "no tarball found in release '$arg'" >&2; exit 1; }
     echo "downloading $name"
     curl -fL "$url/$name" -o "$tmp/pkg.tar.xz"
@@ -42,6 +51,12 @@ rm -rf "$dest"; mkdir -p "$CONDA_PREFIX/opt" "$tmp/x"
 tar -C "$tmp/x" -xJf "$tarball"
 mv "$tmp"/x/*/opt/aeroelast-cfd "$dest"
 [ -f "$dest/env.sh" ] || { echo "not an aeroelast-cfd release (no env.sh)" >&2; exit 1; }
+
+# The conda flavour links against the environment's own libraries.
+if [ -f "$dest/conda-requirements.txt" ]; then
+    echo "installing runtime packages from conda-forge"
+    conda install -y --override-channels -c conda-forge --file "$dest/conda-requirements.txt"
+fi
 
 mkdir -p "$CONDA_PREFIX/etc/conda/activate.d" "$CONDA_PREFIX/etc/conda/deactivate.d"
 cat > "$CONDA_PREFIX/etc/conda/activate.d/aeroelast-cfd.sh" <<'ACT'

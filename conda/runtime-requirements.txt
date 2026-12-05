@@ -1,0 +1,10 @@
+# conda-forge packages the conda flavour of the tarball links against.
+# `install.sh` installs them into the target environment.
+libstdcxx-ng
+libgcc-ng
+zlib
+openmpi
+libboost
+libxml2
+petsc=*=*real*
+precice=3.*
