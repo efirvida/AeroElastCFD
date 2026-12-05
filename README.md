@@ -1,31 +1,73 @@
 # AeroElastCFD (nombre provisional)
 
-Distribución propia y reducida de OpenFOAM (GPL-3.0-or-later) para el lado
-fluido de AeroElast. No es "OpenFOAM": la marca no puede usarse en el nombre.
+Distribución reducida de OpenFOAM v2606 (enteros de 64 bits, doble precisión)
+con los plugins de [openfoam-fsi-plugins](https://github.com/efirvida/openfoam-fsi-plugins)
+y preCICE, para el lado fluido de AeroElast. Licencia GPL-3.0-or-later. No es
+"OpenFOAM": la marca no puede usarse en el nombre.
 
-- **Build:** `Makefile` (orden y centinelas) + un script por componente en
-  `scripts/`, versiones en `versions.conf`. `make help`. `make dev` verificado
-  de punta a punta en Fedora 44; ver `docs/dependencies.md`.
-- **Dependencias de build (por SO):** `docs/dependencies.md`.
-- **Plugins:** viven en `../openfoam-fsi-plugins` (no se mueven aquí ni se
-  clonan: `PLUGINS_DIR` apunta a ese checkout relativo). El adaptador enlaza
-  `libprecice`, así que `make dev` compila antes `dep-precice` (preCICE 3.5.0
-  desde fuente si `pkg-config libprecice` no lo encuentra) y sus dependencias
-  Boost/Eigen/libxml2/PETSc si el sistema no las tiene.
-- **Entorno:** PC local. SDumont no se usa para este proyecto.
+Este repositorio no contiene código de OpenFOAM ni de los plugins: contiene el
+**sistema de build** que los descarga, compila y empaqueta.
 
-## Siguiente paso
-
-Piloto v2606: compilar `OpenFOAM-v2606`, `wmake` de los 5 plugins de
-`../openfoam-fsi-plugins` contra él, y comparar el tiempo por paso de un caso
-Phase VI frente a v2506. El resultado decide el pin de versión.
-
-## Instalar en un entorno conda
+## Usar una release
 
 ```sh
 conda activate miEntorno
 curl -fsSL https://github.com/efirvida/AeroElastCFD/releases/latest/download/install.sh | bash
-conda deactivate && conda activate miEntorno   # carga OpenFOAM, preCICE y los plugins
+conda deactivate && conda activate miEntorno     # carga OpenFOAM, preCICE y los plugins
 ```
 
-El tarball trae su propio Open MPI y librerías; no instales `openmpi` de conda en el mismo entorno.
+Cada release trae dos tarballs:
+
+| Tarball | Para qué | Dependencias |
+|---|---|---|
+| `aeroelast-cfd-…-conda.tar.xz` | entornos conda (lo instala `install.sh`) | las instala `conda install` desde conda-forge (`conda/runtime-requirements.txt`) |
+| `aeroelast-cfd-….tar.xz` (standalone) | cualquier Linux x86-64 con glibc ≥ 2.28 | ninguna: trae su propio Open MPI y librerías |
+
+El standalone se usa con `source <ruta>/opt/aeroelast-cfd/env.sh` desde donde
+se descomprima. No cargues el `openmpi` de conda en el mismo entorno que el standalone.
+
+## Compilar
+
+```sh
+make help        # objetivos y variables
+make dev         # build nativo hasta plugins verificados (sin empaquetar)
+make release     # todo desde fuente + tarball standalone (PREFER=source)
+make status      # qué pasos están hechos
+make install     # copia el paquete a PREFIX (por defecto /opt/aeroelast-cfd)
+```
+
+Todo se crea bajo `./build` (`BUILD_ROOT`, ignorado por git; ~10–15 GB).
+`make` solo ordena y recuerda qué pasos están hechos (`build/stamps/`); cada
+paso es un script idempotente en `scripts/` que también se puede ejecutar a mano.
+
+Orden de los pasos:
+
+1. `check`: herramientas del sistema (g++ ≥ 8, flex, bison, cmake, make, git, curl, tar, xz, pkg-config) y espacio.
+2. `configure`: para cada dependencia decide **sistema o fuente** comprobando versión y ABI (no solo que exista) y lo guarda en `build/build.conf`.
+3. `deps`: compila desde fuente lo que `configure` no encontró utilizable: Open MPI, scotch y metis (64 bits), FFTW y, para el adaptador, Boost, Eigen, libxml2, PETSc y preCICE 3.5.
+4. `openfoam-clone`, `openfoam-src`, `openfoam-apps`: clona el tag `FOAM_TAG` de OpenFOAM y compila `src/` y las aplicaciones de `scripts/apps.list`.
+5. `plugins-clone`, `plugins`: **clona** `PLUGINS_URL` en `PLUGINS_REF` (por defecto `main` de GitHub) y lo compila contra ese OpenFOAM. Si `PLUGINS_DIR` ya apunta a un checkout, se usa tal cual.
+6. `verify`: comprueba librerías, que los 5 plugins enlacen sin símbolos indefinidos y que preCICE sea visible.
+7. `package`: tarball con licencia, `NOTICE`, `SOURCE.txt` (commit exacto de OpenFOAM y de los plugins) y el código fuente de los plugins.
+
+Las versiones y URLs están en `versions.conf`. Variables útiles:
+`BUILD_ROOT`, `PREFIX`, `PREFER=source`, `WITH_<DEP>=system|source`,
+`PLUGINS_REF`, `PLUGINS_DIR`, `FOAM_TAG`, `EXTRA_APPS`. Detalle y paquetes por
+distribución: `docs/dependencies.md`.
+
+## Releases y CI
+
+- `docker/build.Dockerfile` (`efirvida/aeroelast-cfd-build:alma8`): AlmaLinux 8, solo toolchain; compila el tarball standalone.
+- `docker/conda.Dockerfile` (`:conda`): Miniforge + entorno conda-forge; compila el sabor conda.
+- `.github/workflows/build-image.yml` publica las imágenes en Docker Hub; `release.yml` (tag `v*`) compila los dos sabores, los prueba en contenedores limpios (`scripts/smoke.sh`) y los adjunta a la release.
+- Requiere la variable `DOCKERHUB_USERNAME` y el secret `DOCKERHUB_TOKEN` en el repositorio.
+
+## Pruebas
+
+`tools/test-matrix.sh [-m bare|full] [distro…]` ejecuta `check` y `configure` en
+contenedores de Ubuntu, Debian, Alma 8/9, Arch y openSUSE, con solo el toolchain
+(`bare`) o con las librerías `-dev` de la distro (`full`).
+
+## Más información
+
+- Dependencias de build por SO: `docs/dependencies.md`.

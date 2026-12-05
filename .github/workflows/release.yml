@@ -33,10 +33,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           path: AeroElastCFD
-      - uses: actions/checkout@v4
-        with:
-          repository: efirvida/openfoam-fsi-plugins
-          path: openfoam-fsi-plugins
       - name: Build (${{ matrix.make }})
         run: |
           docker run --rm -e FLAVOUR=${{ matrix.flavour }} -v "$PWD":/work ${{ matrix.image }} \

@@ -36,7 +36,7 @@ help:
 	@echo "make install    copy the staged package to PREFIX (default /opt/aeroelast-cfd)"
 	@echo "make where      BUILD_ROOT and the space it uses    make status   steps done"
 	@echo "make clean      wipe OpenFOAM build products"
-	@echo "variables:      BUILD_ROOT PREFIX PLUGINS_DIR FOAM_TAG PREFER WITH_SCOTCH WITH_BOOST WITH_PRECICE ..."
+	@echo "variables:      BUILD_ROOT PREFIX PLUGINS_REF PLUGINS_DIR FOAM_TAG PREFER WITH_SCOTCH WITH_BOOST WITH_PRECICE ..."
 	@echo "docs:           docs/dependencies.md"
 
 dev all: verify
@@ -69,11 +69,13 @@ $(STAMPS)/dep-precice:                        $(STAMPS)/dep-openmpi \
                                              $(STAMPS)/dep-boost $(STAMPS)/dep-eigen \
                                              $(STAMPS)/dep-libxml2 $(STAMPS)/dep-petsc
 $(STAMPS)/openfoam-clone:                    $(STAMPS)/check
+$(STAMPS)/plugins-clone:                     $(STAMPS)/check
 $(STAMPS)/deps-site:                         $(addprefix $(STAMPS)/,$(DEPS)) $(STAMPS)/openfoam-clone
 $(STAMPS)/openfoam-src:                      $(STAMPS)/deps-site
 $(STAMPS)/openfoam-apps:                     $(STAMPS)/openfoam-src
 # The adapter plugin links libprecice, so it is a hard prerequisite of plugins.
-$(STAMPS)/plugins:                           $(STAMPS)/openfoam-apps $(STAMPS)/dep-precice
+$(STAMPS)/plugins:                           $(STAMPS)/openfoam-apps $(STAMPS)/dep-precice \
+                                             $(STAMPS)/plugins-clone
 $(STAMPS)/verify:                            $(STAMPS)/plugins
 $(STAMPS)/package:                           $(STAMPS)/verify
 
@@ -106,5 +108,5 @@ where:
 	@du -sh $(BUILD_ROOT) 2>/dev/null; df -h $(BUILD_ROOT) 2>/dev/null | tail -1 || true
 
 status:
-	@for s in check configure $(DEPS) $(EXTRA_DEPS) openfoam-clone deps-site openfoam-src openfoam-apps plugins verify package; do \
+	@for s in check configure $(DEPS) $(EXTRA_DEPS) openfoam-clone plugins-clone deps-site openfoam-src openfoam-apps plugins verify package; do \
 	    if [ -f $(STAMPS)/$$s ]; then echo "  done  $$s"; else echo "  ----  $$s"; fi; done

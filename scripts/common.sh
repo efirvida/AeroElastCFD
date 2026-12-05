@@ -14,7 +14,8 @@
 #     PRECICE_PREFIX preCICE built from source (default $EXT_PREFIX/precice)
 #     DIST           release output           (default $BUILD_ROOT/dist)
 #     LOG            build log                (default $BUILD_ROOT/build.log)
-#   PLUGINS_DIR    plugins repository         (default ../openfoam-fsi-plugins)
+#   PLUGINS_DIR    plugins checkout           (default $BUILD_ROOT/openfoam-fsi-plugins,
+#                  cloned from PLUGINS_URL@PLUGINS_REF; an existing checkout is used as is)
 #   FOAM_LABEL_SIZE 32|64                     (default 64)
 #   WM_NCOMPPROCS  parallel jobs              (default nproc)
 
@@ -34,7 +35,7 @@ FOAM_LABEL_SIZE="${FOAM_LABEL_SIZE:-64}"
 BUILD_ROOT="${BUILD_ROOT:-$REPO_DIR/build}"
 FOAM_TREE="${FOAM_TREE:-$BUILD_ROOT/openfoam}"
 EXT_PREFIX="${EXT_PREFIX:-$BUILD_ROOT/ext}"
-PLUGINS_DIR="${PLUGINS_DIR:-$REPO_DIR/../openfoam-fsi-plugins}"
+PLUGINS_DIR="${PLUGINS_DIR:-$BUILD_ROOT/openfoam-fsi-plugins}"
 PLUGINS_BUILD="${PLUGINS_BUILD:-$BUILD_ROOT/plugins}"
 BOOST_PREFIX="${BOOST_PREFIX:-$EXT_PREFIX/boost}"
 EIGEN_PREFIX="${EIGEN_PREFIX:-$EXT_PREFIX/eigen}"

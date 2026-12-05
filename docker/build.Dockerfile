@@ -13,7 +13,6 @@ RUN dnf -y install \
 # Fail the image build, not a multi-hour release run, if the toolchain is wrong.
 RUN g++ --version | head -1 && cmake --version | head -1 && flex --version
 
-ENV BUILD_ROOT=/work/build \
-    PLUGINS_DIR=/work/openfoam-fsi-plugins
+ENV BUILD_ROOT=/work/build
 WORKDIR /work/AeroElastCFD
 CMD ["make", "help"]

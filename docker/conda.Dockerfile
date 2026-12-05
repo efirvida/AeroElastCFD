@@ -25,8 +25,7 @@ SHELL ["/bin/bash", "-c"]
 RUN printf '%s\n' '. /opt/conda/etc/profile.d/conda.sh' 'conda activate build' > /etc/profile.d/conda-build.sh \
  && printf '%s\n' '. /etc/profile.d/conda-build.sh' >> /root/.bashrc
 ENV BASH_ENV=/etc/profile.d/conda-build.sh \
-    BUILD_ROOT=/work/build \
-    PLUGINS_DIR=/work/openfoam-fsi-plugins
+    BUILD_ROOT=/work/build
 RUN g++ --version | head -1 && cmake --version | head -1 && mpicc --showme:version | head -1
 WORKDIR /work/AeroElastCFD
 CMD ["make", "help"]

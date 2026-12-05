@@ -5,10 +5,9 @@
 # bare = toolchain only (every dependency must resolve to "source");
 # full = toolchain + the distro's -dev libraries (detectors must accept or
 # reject them for the right reason). Default: all distros, both modes.
-# The repo and the plugins checkout are mounted read-only; builds go to /tmp.
+# The repo is mounted read-only; builds go to /tmp.
 set -u
 here=$(cd "$(dirname "$0")/.." && pwd)
-plugins=$(cd "$here/../openfoam-fsi-plugins" && pwd) || { echo "plugins repo not found" >&2; exit 2; }
 rt=docker; modes="bare full"
 while getopts r:m: o; do
     case $o in r) rt=$OPTARG ;; m) modes=$OPTARG ;; *) exit 2 ;; esac
@@ -45,8 +44,8 @@ for row in "${matrix[@]}"; do
         # Extra packages are required to exist: a missing one fails the run
         # instead of silently turning "full" into "bare".
         [ "$mode" != full ] || cmd="$cmd; $(install_cmd "$pm" "$extra")"
-        cmd="$cmd; cd /repo && BUILD_ROOT=/tmp/build PLUGINS_DIR=/plugins make check configure >/dev/null && grep 'configure:' /tmp/build/build.log"
-        out=$("$rt" run --rm -v "$here":/repo:ro -v "$plugins":/plugins:ro "$image" bash -c "$cmd" 2>&1)
+        cmd="$cmd; cd /repo && BUILD_ROOT=/tmp/build make check configure >/dev/null && grep 'configure:' /tmp/build/build.log"
+        out=$("$rt" run --rm -v "$here":/repo:ro "$image" bash -c "$cmd" 2>&1)
         rc=$?
         if [ $rc -eq 0 ]; then echo "PASS $name/$mode"; else echo "FAIL $name/$mode (rc=$rc)"; fail=1; fi
         echo "$out" | grep -E 'configure:|ERROR|rror:|E: |not found|No match|Unable' | tail -12 | sed 's/^/    /'
