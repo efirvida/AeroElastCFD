@@ -95,7 +95,7 @@ clean:
 	rm -f $(STAMPS)/openfoam-src $(STAMPS)/openfoam-apps $(STAMPS)/plugins $(STAMPS)/verify $(STAMPS)/package
 
 distclean:
-	rm -rf $(BUILD_ROOT) build.conf
+	rm -rf $(BUILD_ROOT)
 
 where:
 	@echo "BUILD_ROOT = $(BUILD_ROOT)"

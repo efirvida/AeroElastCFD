@@ -46,7 +46,7 @@ WM_NCOMPPROCS="${WM_NCOMPPROCS:-$(nproc)}"
 EXTRA_APPS="${EXTRA_APPS:-}"
 LOG="${LOG:-$BUILD_ROOT/build.log}"
 mkdir -p "$BUILD_ROOT"
-CONF="${BUILD_CONF:-$REPO_DIR/build.conf}"
+CONF="${BUILD_CONF:-$BUILD_ROOT/build.conf}"
 
 # Per-dependency decision written by configure.sh: system | source. Default
 # when nothing is configured: from source, so a bare machine still works.

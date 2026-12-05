@@ -87,7 +87,7 @@ propio `FOAM_TREE` y el mismo `WM_OPTIONS`. Aún no implementada.
 ## `configure`: sistema o fuente
 
 `make configure` (`scripts/configure.sh`) decide por dependencia entre la copia
-del sistema y compilarla desde fuente, y guarda el resultado en `build.conf`
+del sistema y compilarla desde fuente, y guarda el resultado en `$BUILD_ROOT/build.conf`
 (ignorado por git). Comprueba lo que el build necesita, no solo que exista:
 scotch y metis deben tener enteros de 64 bits, preCICE 3.5 necesita Boost ≥ 1.83
 con su CMake config, Eigen ≥ 3.4, libxml2 y PETSc ≥ 3.19.
