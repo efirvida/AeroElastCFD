@@ -1,12 +1,15 @@
 # AeroElastCFD (nombre provisional)
 
-Distribución reducida de OpenFOAM v2606 (enteros de 64 bits, doble precisión)
-con los plugins de [openfoam-fsi-plugins](https://github.com/efirvida/openfoam-fsi-plugins)
-y preCICE, para el lado fluido de AeroElast. Licencia GPL-3.0-or-later. No es
-"OpenFOAM": la marca no puede usarse en el nombre.
+Aquí está el solver CFD que usa AeroElast para el lado fluido de sus
+simulaciones fluido-estructura: un OpenFOAM v2606 recortado a lo que hace falta
+(enteros de 64 bits, doble precisión), con los plugins de
+[openfoam-fsi-plugins](https://github.com/efirvida/openfoam-fsi-plugins) y
+preCICE ya compilados y funcionando juntos. Es software libre, GPL-3.0-or-later.
 
-Este repositorio no contiene código de OpenFOAM ni de los plugins: contiene el
-**sistema de build** que los descarga, compila y empaqueta.
+Este repositorio no incluye el código de OpenFOAM ni el de los plugins: es el
+sistema de build que los descarga, los compila y los empaqueta en tarballs
+listos para instalar. Y aunque se base en OpenFOAM, no es OpenFOAM, porque ese
+nombre es una marca registrada y por eso no aparece en el del proyecto.
 
 ## Usar una release
 
