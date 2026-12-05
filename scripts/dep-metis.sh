@@ -21,5 +21,8 @@ grep -q '^#define IDXTYPEWIDTH 64' "$srcdir/include/metis.h" || die "metis: coul
 # through its Makefile). Raise the declared minimum in our extracted copy.
 find "$srcdir" -name CMakeLists.txt -exec \
     sed -i -E 's/(cmake_minimum_required *\( *VERSION) *[0-9.]+/\1 3.5/I' {} +
-( cd "$srcdir" && make config shared=1 prefix="$dst" \
-    && make -j "$WM_NCOMPPROCS" install ) >>"$LOG" 2>&1 || die "metis: build failed (see $LOG)"
+# metis's own Makefile forwards $(MAKEFLAGS) to its inner make as if they were
+# targets, so under `make release` the inherited flags ("w") break it
+# ("No rule to make target 'w'"). Run it with a clean make environment.
+( cd "$srcdir" && env -u MAKEFLAGS -u MFLAGS -u MAKELEVEL make config shared=1 prefix="$dst" \
+    && env -u MAKEFLAGS -u MFLAGS -u MAKELEVEL make -j "$WM_NCOMPPROCS" install ) >>"$LOG" 2>&1 || die "metis: build failed (see $LOG)"

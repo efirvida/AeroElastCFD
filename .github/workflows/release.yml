@@ -31,6 +31,11 @@ jobs:
         run: |
           docker run --rm -v "$PWD":/work "$IMAGE" \
             bash -c 'cd /work/AeroElastCFD && make release'
+      - name: Build log tail (on failure)
+        if: failure()
+        run: |
+          grep -nE 'rror|\*\*\*|No such|cannot' AeroElastCFD/build/build.log | tail -40 || true
+          tail -40 AeroElastCFD/build/build.log || true
       - name: Smoke test in bare containers (portability)
         run: AeroElastCFD/scripts/smoke.sh AeroElastCFD/build/dist/*.tar.xz ubuntu:22.04 debian:12 almalinux:8
       - name: Checksums
