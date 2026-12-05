@@ -31,6 +31,8 @@ jobs:
         run: |
           docker run --rm -v "$PWD":/work "$IMAGE" \
             bash -c 'cd /work/AeroElastCFD && make release'
+      - name: Smoke test in bare containers (portability)
+        run: AeroElastCFD/scripts/smoke.sh AeroElastCFD/build/dist/*.tar.xz ubuntu:22.04 debian:12 almalinux:8
       - name: Checksums
         run: |
           ls -lh AeroElastCFD/build/dist/*.tar.xz

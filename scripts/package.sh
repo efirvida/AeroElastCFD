@@ -4,7 +4,10 @@
 # plugins, the source-built deps, the licence, NOTICE and SOURCE.txt (pinning
 # the upstream commit and carrying the plugins' source). The tree is not
 # called OpenFOAM (trademark), hence the neutral prefix name.
-# Not yet done: bundled OpenMPI and a relocatable env.sh (plan, releases).
+# A source-built Open MPI is bundled under ext/openmpi (relocated at run time
+# through OPAL_PREFIX); env.sh puts everything on the paths from wherever the
+# tarball was unpacked. A system MPI is never bundled: it drags its own
+# distro-specific dependencies, so only a PREFER=source build is portable.
 . "$(dirname "$0")/common.sh"
 
 foam_env
@@ -19,6 +22,8 @@ rm -rf "$root"
 mkdir -p "$prefix"/{bin,etc,platforms/"$WM_OPTIONS"/bin} "$platlib"
 
 cp -a "$FOAM_TREE/etc/." "$prefix/etc/"
+# etc/bashrc reads the api level from META-INFO/api-info.
+cp -a "$FOAM_TREE/META-INFO" "$prefix/META-INFO"
 cp -a "$FOAM_TREE/bin/." "$prefix/bin/"
 for app in $(app_names); do
     find "$FOAM_TREE/platforms/$WM_OPTIONS/bin" -maxdepth 1 -name "$app" \
@@ -35,6 +40,31 @@ done
 [ -d "$PRECICE_PREFIX/bin" ] && cp -a "$PRECICE_PREFIX/bin/." "$prefix/bin/"
 [ -d "$FOAM_USER_LIBBIN" ] || die "no plugin libraries in $FOAM_USER_LIBBIN (run plugins.sh)"
 cp -a "$FOAM_USER_LIBBIN/." "$platlib/"
+
+# Open MPI, whole tree (mpirun needs its share/ and lib/openmpi plugins).
+if [ "$MPI_MODE" = source ]; then
+    mkdir -p "$prefix/ext"
+    cp -a "$EXT_PREFIX/openmpi" "$prefix/ext/openmpi"
+else
+    log "package: WARNING MPI is the system one ($MPI_BIN): not bundled, tarball is NOT portable"
+fi
+
+cat > "$prefix/env.sh" <<ENVSH
+# Source this file: . /path/to/aeroelast-cfd/env.sh
+# Everything is resolved from the location of this file, so the tree can be
+# unpacked anywhere. Needs only a C++ runtime and zlib from the system.
+_aero_root=\$(cd "\$(dirname "\${BASH_SOURCE[0]}")" && pwd -L)
+if [ -d "\$_aero_root/ext/openmpi" ]; then
+    export OPAL_PREFIX="\$_aero_root/ext/openmpi"
+    export PATH="\$OPAL_PREFIX/bin:\$PATH"
+    export LD_LIBRARY_PATH="\$OPAL_PREFIX/lib:\${LD_LIBRARY_PATH:-}"
+fi
+export PATH="\$_aero_root/bin:\$PATH"
+# etc/bashrc returns non-zero on normal paths; do not abort a `set -e` caller.
+. "\$_aero_root/etc/bashrc" WM_LABEL_SIZE=$FOAM_LABEL_SIZE || :
+export LD_LIBRARY_PATH="\$FOAM_LIBBIN:\$FOAM_LIBBIN/\$FOAM_MPI:\${LD_LIBRARY_PATH:-}"
+unset _aero_root
+ENVSH
 
 # The licence file name varies by release (COPYING, LICENSE.md).
 lic=""
@@ -65,7 +95,8 @@ It is NOT OpenFOAM as distributed by OpenCFD Ltd or the OpenFOAM Foundation.
 Bundled third-party libraries built from source: SCOTCH and PT-SCOTCH
 (CeCILL-C, 64-bit integers), METIS 5.1.0 (Apache-2.0, 64-bit integers),
 FFTW 3.3.10 (GPL-2.0-or-later), Boost (Boost Software License),
-libxml2 (MIT), PETSc (BSD-2-Clause), preCICE (MIT).
+libxml2 (MIT), PETSc (BSD-2-Clause), preCICE (MIT), Open MPI
+(BSD-3-Clause, under ext/openmpi when built from source).
 NOTE
 
 {
