@@ -53,14 +53,16 @@ cat > "$prefix/env.sh" <<ENVSH
 # Source this file: . /path/to/aeroelast-cfd/env.sh
 # Everything is resolved from the location of this file, so the tree can be
 # unpacked anywhere. Needs only a C++ runtime and zlib from the system.
-_aero_root=\$(cd "\$(dirname "\${BASH_SOURCE[0]}")" && pwd -L)
+_aero_src="\${BASH_SOURCE[0]:-\$0}"   # bash, or zsh when sourced
+_aero_root=\$(cd "\${_aero_src%/*}" && pwd -L)
+unset _aero_src
 if [ -d "\$_aero_root/ext/openmpi" ]; then
     export OPAL_PREFIX="\$_aero_root/ext/openmpi"
     export PATH="\$OPAL_PREFIX/bin:\$PATH"
     export LD_LIBRARY_PATH="\$OPAL_PREFIX/lib:\${LD_LIBRARY_PATH:-}"
 fi
 export PATH="\$_aero_root/bin:\$PATH"
-# etc/bashrc returns non-zero on normal paths; do not abort a `set -e` caller.
+# etc/bashrc returns non-zero on normal paths; do not abort a strict-mode caller.
 . "\$_aero_root/etc/bashrc" WM_LABEL_SIZE=$FOAM_LABEL_SIZE || :
 export LD_LIBRARY_PATH="\$FOAM_LIBBIN:\$FOAM_LIBBIN/\$FOAM_MPI:\${LD_LIBRARY_PATH:-}"
 unset _aero_root

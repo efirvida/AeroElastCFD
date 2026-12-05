@@ -19,3 +19,13 @@ fluido de AeroElast. No es "OpenFOAM": la marca no puede usarse en el nombre.
 Piloto v2606: compilar `OpenFOAM-v2606`, `wmake` de los 5 plugins de
 `../openfoam-fsi-plugins` contra él, y comparar el tiempo por paso de un caso
 Phase VI frente a v2506. El resultado decide el pin de versión.
+
+## Instalar en un entorno conda
+
+```sh
+conda activate miEntorno
+curl -fsSL https://github.com/efirvida/AeroElastCFD/releases/latest/download/install.sh | bash
+conda deactivate && conda activate miEntorno   # carga OpenFOAM, preCICE y los plugins
+```
+
+El tarball trae su propio Open MPI y librerías; no instales `openmpi` de conda en el mismo entorno.
