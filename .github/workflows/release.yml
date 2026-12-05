@@ -8,9 +8,16 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      flavour:
+        description: Which flavour to build
+        type: choice
+        options: [both, standalone, conda]
+        default: both
 
 jobs:
   tarball:
+    if: github.event_name != 'workflow_dispatch' || inputs.flavour == 'both' || inputs.flavour == matrix.flavour
     runs-on: ubuntu-latest
     timeout-minutes: 360
     strategy:
