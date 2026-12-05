@@ -1,0 +1,51 @@
+name: release
+# On a v* tag: build everything from source in the published image and attach
+# the tarball to a GitHub release. workflow_dispatch builds without releasing.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+env:
+  IMAGE: efirvida/aeroelast-cfd-build:alma8
+
+jobs:
+  tarball:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    permissions:
+      contents: write
+    steps:
+      - name: Free disk space (the build needs ~15 GB)
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+      - uses: actions/checkout@v4
+        with:
+          path: AeroElastCFD
+      - uses: actions/checkout@v4
+        with:
+          repository: efirvida/openfoam-fsi-plugins
+          path: openfoam-fsi-plugins
+      - name: Build (make release)
+        run: |
+          docker run --rm -v "$PWD":/work "$IMAGE" \
+            bash -c 'cd /work/AeroElastCFD && make release'
+      - name: Checksums
+        run: |
+          ls -lh AeroElastCFD/build/dist/*.tar.xz
+          (cd AeroElastCFD/build/dist && sha256sum *.tar.xz > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tarball
+          path: |
+            AeroElastCFD/build/dist/*.tar.xz
+            AeroElastCFD/build/dist/SHA256SUMS
+          retention-days: 7
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            AeroElastCFD/build/dist/*.tar.xz
+            AeroElastCFD/build/dist/SHA256SUMS
