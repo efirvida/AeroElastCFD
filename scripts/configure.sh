@@ -60,7 +60,7 @@ detect_fftw()
 detect_boost()
 {
     local base cfg dir v major minor
-    for base in /usr/lib /usr/lib64 /usr/local/lib /usr/local/lib64 /usr/share; do
+    for base in ${CONDA_PREFIX:+"$CONDA_PREFIX/lib"} "/usr/lib/$(uname -m)-linux-gnu" /usr/lib /usr/lib64 /usr/local/lib /usr/local/lib64 /usr/share; do
         for cfg in "$base"/cmake/Boost-*/BoostConfig.cmake; do
             [ -f "$cfg" ] || continue
             dir=$(dirname "$cfg")
