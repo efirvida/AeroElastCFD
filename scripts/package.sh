@@ -4,7 +4,7 @@
 # plugins, the source-built deps, the licence, NOTICE and SOURCE.txt (pinning
 # the upstream commit and carrying the plugins' source). The tree is not
 # called OpenFOAM (trademark), hence the neutral prefix name.
-# Not yet done: bundled OpenMPI/preCICE and a relocatable env.sh (plan, releases).
+# Not yet done: bundled OpenMPI and a relocatable env.sh (plan, releases).
 . "$(dirname "$0")/common.sh"
 
 foam_env
@@ -28,9 +28,11 @@ cp -a "$FOAM_TREE/platforms/$WM_OPTIONS/lib/." "$platlib/"
 
 # Source-built deps, flat next to the OpenFOAM libs. System-provided ones are
 # not bundled (a release build uses PREFER=source so that everything is).
-for d in "$EXT_PREFIX"/scotch/lib "$EXT_PREFIX"/metis/lib "$EXT_PREFIX"/fftw/lib64; do
+for d in "$EXT_PREFIX"/scotch/lib "$EXT_PREFIX"/metis/lib "$EXT_PREFIX"/fftw/lib64 \
+         "$BOOST_PREFIX"/lib "$LIBXML2_PREFIX"/lib "$PETSC_PREFIX"/lib "$PRECICE_PREFIX"/lib; do
     [ -d "$d" ] && cp -a "$d"/lib*.so* "$platlib/"
 done
+[ -d "$PRECICE_PREFIX/bin" ] && cp -a "$PRECICE_PREFIX/bin/." "$prefix/bin/"
 [ -d "$FOAM_USER_LIBBIN" ] || die "no plugin libraries in $FOAM_USER_LIBBIN (run plugins.sh)"
 cp -a "$FOAM_USER_LIBBIN/." "$platlib/"
 
@@ -60,8 +62,10 @@ cat > "$prefix/NOTICE" <<'NOTE'
 This distribution is a reduced build of OpenFOAM (GPL-3.0-or-later).
 It is NOT OpenFOAM as distributed by OpenCFD Ltd or the OpenFOAM Foundation.
 "OpenFOAM" is a registered trade mark; the name is used here descriptively only.
-Bundled third-party libraries (built from source, 64-bit integers): SCOTCH and
-PT-SCOTCH (CeCILL-C), METIS 5.1.0 (Apache-2.0), FFTW 3.3.10 (GPL-2.0-or-later).
+Bundled third-party libraries built from source: SCOTCH and PT-SCOTCH
+(CeCILL-C, 64-bit integers), METIS 5.1.0 (Apache-2.0, 64-bit integers),
+FFTW 3.3.10 (GPL-2.0-or-later), Boost (Boost Software License),
+libxml2 (MIT), PETSc (BSD-2-Clause), preCICE (MIT).
 NOTE
 
 {
