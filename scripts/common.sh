@@ -136,7 +136,9 @@ fetch()  # fetch <url> <output file>
 {
     local i
     for i in 1 2 3 4 5; do
-        curl -fsSL --connect-timeout 30 "$1" -o "$2" && return 0
+        # LD_LIBRARY_PATH may point at conda libs: the system curl would load a
+        # mismatched libcurl ("feature not built-in"). Run it with a clean loader path.
+        env -u LD_LIBRARY_PATH curl -fsSL --connect-timeout 30 "$1" -o "$2" && return 0
         log "fetch: attempt $i failed for $1"
         rm -f "$2"; sleep $((i * 10))
     done
