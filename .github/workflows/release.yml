@@ -16,22 +16,27 @@ on:
         default: both
 
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - id: m
+        run: |
+          all='[{"flavour":"standalone","image":"efirvida/aeroelast-cfd-build:alma8","make":"make release"},{"flavour":"conda","image":"efirvida/aeroelast-cfd-build:conda","make":"FLAVOUR=conda make package"}]'
+          want="${{ inputs.flavour }}"
+          if [ -z "$want" ] || [ "$want" = both ]; then m="$all"
+          else m=$(echo "$all" | jq -c --arg f "$want" '[.[] | select(.flavour == $f)]'); fi
+          echo "matrix=$m" >> "$GITHUB_OUTPUT"
+
   tarball:
-    if: github.event_name != 'workflow_dispatch' || inputs.flavour == 'both' || inputs.flavour == matrix.flavour
+    needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 360
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - flavour: standalone
-            image: efirvida/aeroelast-cfd-build:alma8
-            make: make release
-          - flavour: conda
-            image: efirvida/aeroelast-cfd-build:conda
-            # conda-forge provides MPI, Boost, Eigen, libxml2, PETSc, preCICE
-            # (scotch, metis, fftw are still built from source).
-            make: FLAVOUR=conda make package
+        include: ${{ fromJson(needs.plan.outputs.matrix) }}
     steps:
       - name: Free disk space (the build needs ~15 GB)
         run: |
