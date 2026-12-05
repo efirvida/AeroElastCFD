@@ -1,6 +1,6 @@
 # Dependencias de build
 
-Para `tools/build-minimal-openfoam.sh` (OpenFOAM v2606, Int64, DP). No se
+Para `make dev` / `make release` (OpenFOAM v2606, Int64, DP). No se
 descarga `ThirdParty-v2606`. Las librerías que falten en el sistema se compilan
 desde fuente: solo se exige la cadena de herramientas, no Boost/Eigen/libxml2 ni
 PETSc preinstalados.

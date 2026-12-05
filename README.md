@@ -4,10 +4,8 @@ Distribución propia y reducida de OpenFOAM (GPL-3.0-or-later) para el lado
 fluido de AeroElast. No es "OpenFOAM": la marca no puede usarse en el nombre.
 
 - **Build:** `Makefile` (orden y centinelas) + un script por componente en
-  `scripts/`, versiones en `versions.conf`. `make help`. Nunca ejecutado de
-  punta a punta; ver `docs/dependencies.md`. `tools/build-minimal-openfoam.sh`
-  es el script monolítico anterior y se retira cuando el nuevo flujo reproduzca
-  su resultado.
+  `scripts/`, versiones en `versions.conf`. `make help`. `make dev` verificado
+  de punta a punta en Fedora 44; ver `docs/dependencies.md`.
 - **Dependencias de build (por SO):** `docs/dependencies.md`.
 - **Plugins:** viven en `../openfoam-fsi-plugins` (no se mueven aquí ni se
   clonan: `PLUGINS_DIR` apunta a ese checkout relativo). El adaptador enlaza
