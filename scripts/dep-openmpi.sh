@@ -10,7 +10,7 @@ dst="$EXT_PREFIX/openmpi"
 mkdir -p "$EXT_PREFIX/src"
 srcdir="$EXT_PREFIX/src/openmpi-$OPENMPI_VERSION"
 if [ ! -d "$srcdir" ]; then
-    curl -fsSL "$OPENMPI_URL" -o "$EXT_PREFIX/src/openmpi.tar.bz2" || die "openmpi: download failed"
+    fetch "$OPENMPI_URL" "$EXT_PREFIX/src/openmpi.tar.bz2" || die "openmpi: download failed"
     tar -C "$EXT_PREFIX/src" -xjf "$EXT_PREFIX/src/openmpi.tar.bz2"
 fi
 log "dep-openmpi: $OPENMPI_VERSION (this takes a while)"

@@ -23,7 +23,7 @@ need g++
 mkdir -p "$EXT_PREFIX/src"
 srcdir="$EXT_PREFIX/src/boost_${BOOST_VERSION//./_}"
 if [ ! -d "$srcdir" ]; then
-    curl -fsSL "$BOOST_URL" -o "$EXT_PREFIX/src/boost.tar.gz" || die "boost: download failed"
+    fetch "$BOOST_URL" "$EXT_PREFIX/src/boost.tar.gz" || die "boost: download failed"
     tar -C "$EXT_PREFIX/src" -xzf "$EXT_PREFIX/src/boost.tar.gz"
 fi
 

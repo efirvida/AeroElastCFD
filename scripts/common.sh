@@ -130,6 +130,19 @@ need()
     command -v "$1" >/dev/null 2>&1 || die "missing required tool: $1 (see docs/dependencies.md)"
 }
 
+# Download with retries (CI runners hit transient failures; old curl has no
+# --retry-all-errors, hence the loop).
+fetch()  # fetch <url> <output file>
+{
+    local i
+    for i in 1 2 3 4 5; do
+        curl -fsSL --connect-timeout 30 "$1" -o "$2" && return 0
+        log "fetch: attempt $i failed for $1"
+        rm -f "$2"; sleep $((i * 10))
+    done
+    return 1
+}
+
 # One name per line, comments and blanks dropped.
 list()  # list <file> [extra words...]
 {

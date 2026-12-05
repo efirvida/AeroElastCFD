@@ -22,7 +22,7 @@ need cmake
 mkdir -p "$EXT_PREFIX/src"
 srcdir="$EXT_PREFIX/src/libxml2-$LIBXML2_VERSION"
 if [ ! -d "$srcdir" ]; then
-    curl -fsSL "$LIBXML2_URL" -o "$EXT_PREFIX/src/libxml2.tar.xz" || die "libxml2: download failed"
+    fetch "$LIBXML2_URL" "$EXT_PREFIX/src/libxml2.tar.xz" || die "libxml2: download failed"
     tar -C "$EXT_PREFIX/src" -xJf "$EXT_PREFIX/src/libxml2.tar.xz"
 fi
 

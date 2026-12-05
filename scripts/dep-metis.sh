@@ -10,7 +10,7 @@ dst="$EXT_PREFIX/metis"
 mkdir -p "$EXT_PREFIX/src"
 srcdir="$EXT_PREFIX/src/metis-$METIS_VERSION"
 if [ ! -d "$srcdir" ]; then
-    curl -fsSL "$METIS_URL" -o "$EXT_PREFIX/src/metis.tar.gz" || die "metis: download failed"
+    fetch "$METIS_URL" "$EXT_PREFIX/src/metis.tar.gz" || die "metis: download failed"
     tar -C "$EXT_PREFIX/src" -xzf "$EXT_PREFIX/src/metis.tar.gz"
 fi
 log "dep-metis: $METIS_VERSION (IDXTYPEWIDTH=64)"

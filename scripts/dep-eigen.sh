@@ -23,7 +23,7 @@ need cmake
 mkdir -p "$EXT_PREFIX/src"
 srcdir="$EXT_PREFIX/src/eigen-$EIGEN_VERSION"
 if [ ! -d "$srcdir" ]; then
-    curl -fsSL "$EIGEN_URL" -o "$EXT_PREFIX/src/eigen.tar.gz" || die "eigen: download failed"
+    fetch "$EIGEN_URL" "$EXT_PREFIX/src/eigen.tar.gz" || die "eigen: download failed"
     tar -C "$EXT_PREFIX/src" -xzf "$EXT_PREFIX/src/eigen.tar.gz"
 fi
 

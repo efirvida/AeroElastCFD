@@ -10,7 +10,7 @@ dst="$EXT_PREFIX/fftw"
 mkdir -p "$EXT_PREFIX/src"
 srcdir="$EXT_PREFIX/src/fftw-$FFTW_VERSION"
 if [ ! -d "$srcdir" ]; then
-    curl -fsSL "$FFTW_URL" -o "$EXT_PREFIX/src/fftw.tar.gz" || die "fftw: download failed"
+    fetch "$FFTW_URL" "$EXT_PREFIX/src/fftw.tar.gz" || die "fftw: download failed"
     tar -C "$EXT_PREFIX/src" -xzf "$EXT_PREFIX/src/fftw.tar.gz"
 fi
 log "dep-fftw: $FFTW_VERSION"
