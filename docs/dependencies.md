@@ -44,7 +44,7 @@ zoltan, VTK, ParaView, ccmio, mgridgen.
 | zlib | `zlib-devel` | `zlib1g-dev` | `zlib` | `zlib-devel` |
 | pkg-config | `pkgconf-pkg-config` | `pkg-config` | `pkgconf` | `pkg-config` |
 | Boost/Eigen/libxml2 (opcional) | `boost-devel eigen3-devel libxml2-devel` | `libboost-all-dev libeigen3-dev libxml2-dev` | `boost eigen libxml2` | `boost-devel eigen3-devel libxml2-devel` |
-| PETSc (opcional) | `petsc-openmpi-devel` | `libpetsc-dev` | `petsc` | `petsc-devel` |
+| PETSc (opcional) | `petsc-openmpi-devel` | `libpetsc-real-dev` | `petsc` | `petsc-devel` |
 | MPI | `openmpi openmpi-devel` | `openmpi-bin libopenmpi-dev` | `openmpi` | `openmpi4-devel` |
 | scotch | `scotch-devel ptscotch-openmpi-devel` | `libscotch-dev libptscotch-dev` | `scotch` | `scotch-devel ptscotch-openmpi4-devel` |
 | metis 64 bits | `metis64-devel` | `libmetis-dev` (¿32 bits?) | `metis` (¿?) | `metis-devel` (¿?) |
