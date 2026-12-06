@@ -64,6 +64,13 @@ if [ -n "$MPI_BIN" ]; then
     export PATH="$MPI_BIN:$PATH"
     [ ! -d "${MPI_BIN%/bin}/lib" ] || export LD_LIBRARY_PATH="${MPI_BIN%/bin}/lib:${LD_LIBRARY_PATH:-}"
 fi
+# Conda flavour: wmake ignores CPPFLAGS/LDFLAGS, and conda's gcc does not search
+# $CONDA_PREFIX/include on its own, so system libraries living in the environment
+# (zlib.h, ...) are invisible to OpenFOAM's build. Expose them explicitly.
+if [ "${FLAVOUR:-}" = conda ] && [ -n "${CONDA_PREFIX:-}" ]; then
+    export CPATH="$CONDA_PREFIX/include${CPATH:+:$CPATH}"
+    export LIBRARY_PATH="$CONDA_PREFIX/lib${LIBRARY_PATH:+:$LIBRARY_PATH}"
+fi
 SCOTCH_MODE="${WITH_SCOTCH:-${SCOTCH_MODE:-source}}"
 METIS_MODE="${WITH_METIS:-${METIS_MODE:-source}}"
 FFTW_MODE="${WITH_FFTW:-${FFTW_MODE:-source}}"
