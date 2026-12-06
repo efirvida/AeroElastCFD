@@ -63,7 +63,7 @@ jobs:
           docker run --rm -v "$PWD":/work condaforge/miniforge3:latest bash -c '
             set -e
             . /opt/conda/etc/profile.d/conda.sh
-            conda create -y -q -n t python=3.12 >/dev/null
+            conda create -y -q -n t python=3.12 xz >/dev/null
             conda activate t
             export OMPI_ALLOW_RUN_AS_ROOT=1 OMPI_ALLOW_RUN_AS_ROOT_CONFIRM=1
             CONDA_DEFAULT_ENV=t bash /work/AeroElastCFD/conda/install.sh /work/AeroElastCFD/build/dist/*-conda.tar.xz
