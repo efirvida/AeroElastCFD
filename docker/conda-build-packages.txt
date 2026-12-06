@@ -1,16 +1,21 @@
 # conda-forge packages of the build environment (toolchain + libraries).
-gcc=12
-gxx=12
+# Template: @KEY@ comes from versions.conf (scripts/render.sh). Libraries are
+# pinned; build tools (flex, cmake, ...) are not, the image records the full
+# resolved set in /opt/conda-build.lock.
+gcc=@CONDA_GCC_VERSION@
+gxx=@CONDA_GCC_VERSION@
 flex
 bison
 cmake
 make
 pkg-config
 git
+xz
 zlib
-openmpi
-libboost-devel
-eigen
-libxml2-devel
-petsc=*=*real*
-precice=3.*
+openmpi=@CONDA_OPENMPI_VERSION@
+libboost-devel=@BOOST_VERSION@
+eigen=@CONDA_EIGEN_VERSION@
+libxml2-devel=@CONDA_LIBXML2_VERSION@
+petsc=@PETSC_VERSION@=*real*
+slepc=@SLEPC_VERSION@=*real*
+precice=@PRECICE_VERSION@

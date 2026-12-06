@@ -1,0 +1,71 @@
+name: images
+# Builds and publishes the toolchain and base images (scripts/images.sh) for
+# each flavour, only when their content-hash tag is not on Docker Hub yet: a
+# no-op unless versions.conf, a Dockerfile or a build script changed. The base
+# image (deps + OpenFOAM) is the hours-long part; releases build on top of it.
+# Needs the repository variable DOCKERHUB_USERNAME and the secret
+# DOCKERHUB_TOKEN (Docker Hub access token with write scope).
+on:
+  push:
+    branches: [main]
+    paths:
+      - versions.conf
+      - Makefile
+      - docker/**
+      - scripts/**
+      - .dockerignore
+      - .github/workflows/images.yml
+  workflow_dispatch:
+    inputs:
+      flavour:
+        description: Which flavour
+        type: choice
+        options: [both, standalone, conda]
+        default: both
+  workflow_call:
+    inputs:
+      flavour:
+        type: string
+        default: both
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      flavours: ${{ steps.m.outputs.flavours }}
+    steps:
+      - id: m
+        run: |
+          case "${{ inputs.flavour }}" in
+            standalone|conda) echo 'flavours=["${{ inputs.flavour }}"]' >> "$GITHUB_OUTPUT" ;;
+            *)                echo 'flavours=["standalone","conda"]' >> "$GITHUB_OUTPUT" ;;
+          esac
+
+  image:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        flavour: ${{ fromJson(needs.plan.outputs.flavours) }}
+    # Two runs must not build the same multi-hour image at once.
+    concurrency:
+      group: images-${{ matrix.flavour }}
+      cancel-in-progress: false
+    steps:
+      - name: Free disk space (the OpenFOAM build needs ~15 GB)
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+      - uses: actions/checkout@v5
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Tags
+        run: scripts/images.sh ${{ matrix.flavour }} tags | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Toolchain image
+        run: scripts/images.sh ${{ matrix.flavour }} toolchain --push
+      - name: Base image (deps + OpenFOAM; hours when it has to be built)
+        run: scripts/images.sh ${{ matrix.flavour }} base --push

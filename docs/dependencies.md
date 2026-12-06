@@ -24,6 +24,7 @@ corregir esta tabla.
 | FFTW3 | solo para ruido futuro | `libAcoustics` (§2.5), `randomProcesses` |
 | preCICE 3.5 | para el adaptador | `precice-openfoam-adapter` |
 | PETSc ≥ 3.19 | para preCICE (RBF global-iterative) | `dep-petsc.sh` |
+| SLEPc (mismo major.minor que PETSc) | solvers estructurales | `dep-slepc.sh` |
 | Boost ≥ 1.83 (CMake config), Eigen3 ≥ 3.4, libxml2 | al compilar preCICE | `dep-boost`, `dep-eigen`, `dep-libxml2` |
 
 Las filas de librerías son "sistema si sirve, fuente si no": `configure` mira

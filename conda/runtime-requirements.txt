@@ -1,10 +1,13 @@
 # conda-forge packages the conda flavour of the tarball links against.
 # `install.sh` installs them into the target environment.
+# Template: @KEY@ comes from versions.conf (package.sh renders it), so the
+# runtime matches the versions the tarball was built with.
 libstdcxx-ng
 libgcc-ng
 zlib
-openmpi
-libboost
-libxml2
-petsc=*=*real*
-precice=3.*
+openmpi=@CONDA_OPENMPI_VERSION@
+libboost=@BOOST_VERSION@
+libxml2=@CONDA_LIBXML2_VERSION@
+petsc=@PETSC_VERSION@=*real*
+slepc=@SLEPC_VERSION@=*real*
+precice=@PRECICE_VERSION@

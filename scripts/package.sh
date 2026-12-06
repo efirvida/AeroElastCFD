@@ -35,7 +35,8 @@ cp -a "$FOAM_TREE/platforms/$WM_OPTIONS/lib/." "$platlib/"
 # Source-built deps, flat next to the OpenFOAM libs. System-provided ones are
 # not bundled (a release build uses PREFER=source so that everything is).
 for d in "$EXT_PREFIX"/scotch/lib "$EXT_PREFIX"/metis/lib "$EXT_PREFIX"/fftw/lib64 \
-         "$BOOST_PREFIX"/lib "$LIBXML2_PREFIX"/lib "$PETSC_PREFIX"/lib "$PRECICE_PREFIX"/lib; do
+         "$BOOST_PREFIX"/lib "$LIBXML2_PREFIX"/lib "$PETSC_PREFIX"/lib "$SLEPC_PREFIX"/lib \
+         "$PRECICE_PREFIX"/lib; do
     [ -d "$d" ] && cp -a "$d"/lib*.so* "$platlib/"
 done
 [ -d "$PRECICE_PREFIX/bin" ] && cp -a "$PRECICE_PREFIX/bin/." "$prefix/bin/"
@@ -49,7 +50,8 @@ if [ "$MPI_MODE" = source ]; then
 elif [ -n "$flavour" ]; then
     # conda flavour: MPI and the other libraries come from the user's
     # environment (see conda-requirements.txt), not from the tarball.
-    cp "$SCRIPTS_DIR/../conda/runtime-requirements.txt" "$prefix/conda-requirements.txt"
+    "$SCRIPTS_DIR/render.sh" "$SCRIPTS_DIR/../conda/runtime-requirements.txt" > "$prefix/conda-requirements.txt" \
+        || die "package: cannot render conda/runtime-requirements.txt"
 else
     log "package: WARNING MPI is the system one ($MPI_BIN): not bundled, tarball is NOT portable"
 fi
@@ -106,7 +108,7 @@ It is NOT OpenFOAM as distributed by OpenCFD Ltd or the OpenFOAM Foundation.
 Bundled third-party libraries built from source: SCOTCH and PT-SCOTCH
 (CeCILL-C, 64-bit integers), METIS 5.1.0 (Apache-2.0, 64-bit integers),
 FFTW 3.3.10 (GPL-2.0-or-later), Boost (Boost Software License),
-libxml2 (MIT), PETSc (BSD-2-Clause), preCICE (MIT), Open MPI
+libxml2 (MIT), PETSc (BSD-2-Clause), SLEPc (BSD-2-Clause), preCICE (MIT), Open MPI
 (BSD-3-Clause, under ext/openmpi when built from source).
 NOTE
 

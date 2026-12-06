@@ -47,7 +47,7 @@ Orden de los pasos:
 
 1. `check`: herramientas del sistema (g++ ≥ 8, flex, bison, cmake, make, git, curl, tar, xz, pkg-config) y espacio.
 2. `configure`: para cada dependencia decide **sistema o fuente** comprobando versión y ABI (no solo que exista) y lo guarda en `build/build.conf`.
-3. `deps`: compila desde fuente lo que `configure` no encontró utilizable: Open MPI, scotch y metis (64 bits), FFTW y, para el adaptador, Boost, Eigen, libxml2, PETSc y preCICE 3.5.
+3. `deps`: compila desde fuente lo que `configure` no encontró utilizable: Open MPI, scotch y metis (64 bits), FFTW y, para el adaptador, Boost, Eigen, libxml2, PETSc, SLEPc y preCICE 3.5.
 4. `openfoam-clone`, `openfoam-src`, `openfoam-apps`: clona el tag `FOAM_TAG` de OpenFOAM y compila `src/` y las aplicaciones de `scripts/apps.list`.
 5. `plugins-clone`, `plugins`: **clona** `PLUGINS_URL` en `PLUGINS_REF` (por defecto `main` de GitHub) y lo compila contra ese OpenFOAM. Si `PLUGINS_DIR` ya apunta a un checkout, se usa tal cual.
 6. `verify`: comprueba librerías, que los 5 plugins enlacen sin símbolos indefinidos y que preCICE sea visible.
@@ -60,10 +60,17 @@ distribución: `docs/dependencies.md`.
 
 ## Releases y CI
 
-- `docker/build.Dockerfile` (`efirvida/aeroelast-cfd-build:alma8`): AlmaLinux 8, solo toolchain; compila el tarball standalone.
-- `docker/conda.Dockerfile` (`:conda`): Miniforge + entorno conda-forge; compila el sabor conda.
-- `.github/workflows/build-image.yml` publica las imágenes en Docker Hub; `release.yml` (tag `v*`) compila los dos sabores, los prueba en contenedores limpios (`scripts/smoke.sh`) y los adjunta a la release.
-- Requiere la variable `DOCKERHUB_USERNAME` y el secret `DOCKERHUB_TOKEN` en el repositorio.
+Cada sabor tiene dos imágenes en Docker Hub, construidas por `scripts/images.sh`:
+
+| imagen | contenido | tag |
+|---|---|---|
+| `efirvida/aeroelast-cfd-build` | toolchain (Alma 8; o Miniforge + librerías conda-forge) | `alma8-<hash>`, `conda-<hash>` |
+| `efirvida/aeroelast-cfd-base` | toolchain + dependencias + OpenFOAM compilado | `v2606-standalone-<hash>`, `v2606-conda-<hash>` |
+
+- El `<hash>` sale de todo lo que entra en la imagen: `versions.conf` (salvo `PLUGINS_*`), los Dockerfiles y los scripts de build. Subir una versión (OpenFOAM, PETSc, SLEPc, preCICE, …) en `versions.conf` produce tags nuevos; las imágenes viejas no se reutilizan. Los tags sin hash (`alma8`, `v2606-conda`, …) apuntan a la última; las versiones van también como labels (`docker inspect`).
+- `.github/workflows/images.yml` construye y publica las imágenes que falten (en push a `main` o a mano). Si el tag ya existe no hace nada; si no, tarda horas (OpenFOAM).
+- `release.yml` (tag `v*` o a mano) usa la imagen base: solo compila los plugins, empaqueta, prueba en contenedores limpios (`scripts/smoke.sh`) y adjunta a la release. Si falla solo el smoke test, se reintenta ese job sin recompilar.
+- Detalle: `docs/images.md`. Requiere la variable `DOCKERHUB_USERNAME` y el secret `DOCKERHUB_TOKEN` en el repositorio.
 
 ## Pruebas
 

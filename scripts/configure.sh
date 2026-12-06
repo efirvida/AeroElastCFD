@@ -128,6 +128,21 @@ detect_petsc()
     echo system
 }
 
+# SLEPc must be built against the very PETSc in use, so a system copy only
+# counts when PETSc is also the system one and the major.minor match.
+detect_slepc()
+{
+    local v pv
+    [ "$(detect_petsc)" = system ] \
+        || { echo "source: PETSc is from source, SLEPc must match it"; return; }
+    pkg-config --exists slepc || { echo "source: slepc.pc not found"; return; }
+    v=$(pkg-config --modversion slepc)
+    pv=$(pkg-config --modversion PETSc)
+    [ "$(printf '%s' "$v" | cut -d. -f1-2)" = "$(printf '%s' "$pv" | cut -d. -f1-2)" ] \
+        || { echo "source: SLEPc $v does not match PETSc $pv"; return; }
+    echo system
+}
+
 # preCICE is only needed by the OpenFOAM adapter plugin, but its major version
 # must match the adapter API (v3).
 detect_precice()
@@ -189,7 +204,7 @@ MPI_MODE=${res%%:*}
 log "configure: mpi -> $res"
 printf 'MPI_MODE=%s\n' "$MPI_MODE" >> "$CONF"
 case "$res" in system:*) MPI_BIN=${res#system:}; printf 'MPI_BIN=%s\n' "$MPI_BIN" >> "$CONF" ;; esac
-for d in scotch metis fftw boost eigen libxml2 petsc precice; do
+for d in scotch metis fftw boost eigen libxml2 petsc slepc precice; do
     res=$("detect_$d")
     [ "$prefer" != source ] || res="source: PREFER=source"
     log "configure: $d -> $res"

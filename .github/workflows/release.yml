@@ -1,9 +1,12 @@
 name: release
-# On a v* tag: build both flavours from source in the published images and
-# attach the tarballs to a GitHub release. workflow_dispatch builds without
-# releasing.
+# Two tarballs per release, built on the base images (deps + OpenFOAM already
+# compiled, see images.yml): only the plugins are compiled here, then packaged,
+# smoke-tested in clean containers and, on a v* tag, attached to a GitHub
+# release. workflow_dispatch builds without releasing.
 #   standalone  everything from source, bundles its own Open MPI (any glibc>=2.28 linux)
 #   conda       built against conda-forge libraries; installs into a conda env
+# A smoke-test failure can be retried alone (Re-run failed jobs): the tarball
+# is an artifact, nothing is rebuilt.
 on:
   push:
     tags: ["v*"]
@@ -19,58 +22,56 @@ jobs:
   plan:
     runs-on: ubuntu-latest
     outputs:
-      matrix: ${{ steps.m.outputs.matrix }}
+      flavours: ${{ steps.m.outputs.flavours }}
     steps:
       - id: m
         run: |
-          all='[{"flavour":"standalone","image":"efirvida/aeroelast-cfd-build:alma8","make":"make release"},{"flavour":"conda","image":"efirvida/aeroelast-cfd-build:conda","make":"FLAVOUR=conda make package"}]'
-          want="${{ inputs.flavour }}"
-          if [ -z "$want" ] || [ "$want" = both ]; then m="$all"
-          else m=$(echo "$all" | jq -c --arg f "$want" '[.[] | select(.flavour == $f)]'); fi
-          echo "matrix=$m" >> "$GITHUB_OUTPUT"
+          case "${{ inputs.flavour }}" in
+            standalone|conda) echo 'flavours=["${{ inputs.flavour }}"]' >> "$GITHUB_OUTPUT" ;;
+            *)                echo 'flavours=["standalone","conda"]' >> "$GITHUB_OUTPUT" ;;
+          esac
+
+  # No-op when the base images for this commit's versions already exist.
+  images:
+    uses: ./.github/workflows/images.yml
+    with:
+      flavour: ${{ inputs.flavour || 'both' }}
+    secrets: inherit
 
   tarball:
-    needs: plan
+    needs: [plan, images]
     runs-on: ubuntu-latest
-    timeout-minutes: 360
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJson(needs.plan.outputs.matrix) }}
+        flavour: ${{ fromJson(needs.plan.outputs.flavours) }}
     steps:
-      - name: Free disk space (the build needs ~15 GB)
-        run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
-          df -h /
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           path: AeroElastCFD
-      - name: Build (${{ matrix.make }})
+      - name: Base image
+        id: img
+        run: AeroElastCFD/scripts/images.sh ${{ matrix.flavour }} tags | tee -a "$GITHUB_OUTPUT"
+      - name: Plugins + package (make package on ${{ steps.img.outputs.BASE_IMAGE }})
         run: |
-          docker run --rm -e FLAVOUR=${{ matrix.flavour }} -e BUILD_ROOT=/work/AeroElastCFD/build -v "$PWD":/work ${{ matrix.image }} \
-            bash -c 'cd /work/AeroElastCFD && ${{ matrix.make }}'
+          mkdir -p AeroElastCFD/build/dist
+          docker run --rm -v "$PWD":/work \
+            -e DIST=/work/AeroElastCFD/build/dist -e LOG=/work/AeroElastCFD/build/build.log \
+            ${{ steps.img.outputs.BASE_IMAGE }} \
+            bash -c 'cd /work/AeroElastCFD && make package'
       - name: Build log tail (on failure)
         if: failure()
         run: |
           grep -nE 'rror|\*\*\*|No such|cannot' AeroElastCFD/build/build.log | tail -40 || true
           tail -40 AeroElastCFD/build/build.log || true
-      - name: Smoke test in bare containers (standalone)
-        if: matrix.flavour == 'standalone'
-        run: AeroElastCFD/scripts/smoke.sh AeroElastCFD/build/dist/*.tar.xz ubuntu:22.04 debian:12 almalinux:8
-      - name: Smoke test in a fresh conda env (conda)
-        if: matrix.flavour == 'conda'
-        run: |
-          docker run --rm -v "$PWD":/work condaforge/miniforge3:latest bash -c '
-            set -e
-            . /opt/conda/etc/profile.d/conda.sh
-            conda create -y -q -n t python=3.12 xz >/dev/null
-            conda activate t
-            export OMPI_ALLOW_RUN_AS_ROOT=1 OMPI_ALLOW_RUN_AS_ROOT_CONFIRM=1
-            CONDA_DEFAULT_ENV=t bash /work/AeroElastCFD/conda/install.sh /work/AeroElastCFD/build/dist/*-conda.tar.xz
-            conda deactivate; conda activate t
-            for a in simpleFoam pimpleFoam blockMesh decomposePar; do $a -help >/dev/null; echo "ok $a"; done
-            mpirun --oversubscribe -np 2 simpleFoam -parallel -help >/dev/null && echo "ok parallel"
-          '
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: build-log-${{ matrix.flavour }}
+          path: AeroElastCFD/build/build.log
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Checksums
         run: |
           ls -lh AeroElastCFD/build/dist/*.tar.xz
@@ -83,16 +84,50 @@ jobs:
             AeroElastCFD/build/dist/SHA256SUMS-*
           retention-days: 7
 
+  smoke:
+    needs: [plan, tarball]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        flavour: ${{ fromJson(needs.plan.outputs.flavours) }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: AeroElastCFD
+      - uses: actions/download-artifact@v4
+        with:
+          name: tarball-${{ matrix.flavour }}
+          path: dist
+      - name: Smoke test in bare containers (standalone)
+        if: matrix.flavour == 'standalone'
+        run: AeroElastCFD/scripts/smoke.sh dist/*.tar.xz ubuntu:22.04 debian:12 almalinux:8
+      - name: Smoke test in a fresh conda env (conda)
+        if: matrix.flavour == 'conda'
+        run: |
+          docker run --rm -v "$PWD":/work condaforge/miniforge3:latest bash -c '
+            set -e
+            . /opt/conda/etc/profile.d/conda.sh
+            conda create -y -q -n t python=3.12 xz >/dev/null
+            conda activate t
+            export OMPI_ALLOW_RUN_AS_ROOT=1 OMPI_ALLOW_RUN_AS_ROOT_CONFIRM=1
+            CONDA_DEFAULT_ENV=t bash /work/AeroElastCFD/conda/install.sh /work/dist/*-conda.tar.xz
+            conda deactivate; conda activate t
+            for a in simpleFoam pimpleFoam blockMesh decomposePar; do $a -help >/dev/null; echo "ok $a"; done
+            mpirun --oversubscribe -np 2 simpleFoam -parallel -help >/dev/null && echo "ok parallel"
+          '
+
   publish:
     if: startsWith(github.ref, 'refs/tags/')
-    needs: tarball
+    needs: smoke
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
         with:
+          pattern: tarball-*
           path: dist
           merge-multiple: true
       - run: cat dist/SHA256SUMS-* > dist/SHA256SUMS && rm dist/SHA256SUMS-*

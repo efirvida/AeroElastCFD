@@ -22,15 +22,16 @@ export BUILD_ROOT
 DEPS = dep-openmpi dep-scotch dep-metis dep-fftw
 # Needed only by the adapter plugin, so it does not invalidate the OpenFOAM
 # chain when it is added or rebuilt.
-EXTRA_DEPS = dep-boost dep-eigen dep-libxml2 dep-petsc dep-precice
+EXTRA_DEPS = dep-boost dep-eigen dep-libxml2 dep-petsc dep-slepc dep-precice
 
 .DEFAULT_GOAL := help
-.PHONY: help all dev release check configure reconfigure deps src apps plugins \
+.PHONY: help all dev release base check configure reconfigure deps src apps plugins \
         verify package install where clean distclean status
 
 help:
 	@echo "make dev        native build up to verified plugins (no package)"
 	@echo "make release    everything from source, then the tarball (PREFER=source)"
+	@echo "make base       everything the plugins build on (deps + OpenFOAM), no plugins: the base image"
 	@echo "steps:          check configure deps src apps plugins verify package"
 	@echo "make reconfigure   redo the system-vs-source decision (drops dependent stamps)"
 	@echo "make install    copy the staged package to PREFIX (default /opt/aeroelast-cfd)"
@@ -65,6 +66,7 @@ $(addprefix $(STAMPS)/,$(EXTRA_DEPS)):       $(STAMPS)/configure
 # and its own build dependencies; PETSc needs MPI too.
 $(STAMPS)/dep-scotch:                         $(STAMPS)/dep-openmpi
 $(STAMPS)/dep-petsc:                          $(STAMPS)/dep-openmpi
+$(STAMPS)/dep-slepc:                          $(STAMPS)/dep-petsc
 $(STAMPS)/dep-precice:                        $(STAMPS)/dep-openmpi \
                                              $(STAMPS)/dep-boost $(STAMPS)/dep-eigen \
                                              $(STAMPS)/dep-libxml2 $(STAMPS)/dep-petsc
@@ -73,8 +75,10 @@ $(STAMPS)/plugins-clone:                     $(STAMPS)/check
 $(STAMPS)/deps-site:                         $(addprefix $(STAMPS)/,$(DEPS)) $(STAMPS)/openfoam-clone
 $(STAMPS)/openfoam-src:                      $(STAMPS)/deps-site
 $(STAMPS)/openfoam-apps:                     $(STAMPS)/openfoam-src
-# The adapter plugin links libprecice, so it is a hard prerequisite of plugins.
-$(STAMPS)/plugins:                           $(STAMPS)/openfoam-apps $(STAMPS)/dep-precice \
+# Every extra dep is a prerequisite of plugins (the adapter links libprecice;
+# the structural solvers will link SLEPc), so `make package` ships them all.
+$(STAMPS)/plugins:                           $(STAMPS)/openfoam-apps \
+                                             $(addprefix $(STAMPS)/,$(EXTRA_DEPS)) \
                                              $(STAMPS)/plugins-clone
 $(STAMPS)/verify:                            $(STAMPS)/plugins
 $(STAMPS)/package:                           $(STAMPS)/verify
@@ -90,6 +94,13 @@ $(STAMPS)/%:
 release:
 	$(MAKE) PREFER=source reconfigure
 	$(MAKE) PREFER=source package
+
+# What the base image carries: configured deps, OpenFOAM src/ and apps. The
+# release then only runs plugins-clone, plugins, verify and package on top.
+# PREFER comes from the caller (source for the standalone flavour).
+base:
+	$(MAKE) reconfigure
+	$(MAKE) $(STAMPS)/openfoam-apps $(addprefix $(STAMPS)/,$(EXTRA_DEPS))
 
 reconfigure:
 	rm -f $(STAMPS)/configure $(addprefix $(STAMPS)/,$(DEPS)) \

@@ -41,6 +41,7 @@ BOOST_PREFIX="${BOOST_PREFIX:-$EXT_PREFIX/boost}"
 EIGEN_PREFIX="${EIGEN_PREFIX:-$EXT_PREFIX/eigen}"
 LIBXML2_PREFIX="${LIBXML2_PREFIX:-$EXT_PREFIX/libxml2}"
 PETSC_PREFIX="${PETSC_PREFIX:-$EXT_PREFIX/petsc}"
+SLEPC_PREFIX="${SLEPC_PREFIX:-$EXT_PREFIX/slepc}"
 PRECICE_PREFIX="${PRECICE_PREFIX:-$EXT_PREFIX/precice}"
 DIST="${DIST:-$BUILD_ROOT/dist}"
 WM_NCOMPPROCS="${WM_NCOMPPROCS:-$(nproc)}"
@@ -78,6 +79,7 @@ BOOST_MODE="${WITH_BOOST:-${BOOST_MODE:-source}}"
 EIGEN_MODE="${WITH_EIGEN:-${EIGEN_MODE:-source}}"
 LIBXML2_MODE="${WITH_LIBXML2:-${LIBXML2_MODE:-source}}"
 PETSC_MODE="${WITH_PETSC:-${PETSC_MODE:-source}}"
+SLEPC_MODE="${WITH_SLEPC:-${SLEPC_MODE:-source}}"
 PRECICE_MODE="${WITH_PRECICE:-${PRECICE_MODE:-source}}"
 
 # Source-built preCICE dependencies must be visible to CMake (Boost and Eigen
@@ -110,6 +112,11 @@ else
     petsc_libdir=$(pkg-config --variable=libdir PETSc 2>/dev/null || true)
     [ -z "$petsc_libdir" ] || export LD_LIBRARY_PATH="$petsc_libdir:${LD_LIBRARY_PATH:-}"
     unset petsc_libdir
+fi
+if [ "$SLEPC_MODE" = source ]; then
+    export PKG_CONFIG_PATH="$SLEPC_PREFIX/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
+    export LD_LIBRARY_PATH="$SLEPC_PREFIX/lib:${LD_LIBRARY_PATH:-}"
+    [ ! -d "$SLEPC_PREFIX" ] || export SLEPC_DIR="$SLEPC_PREFIX"
 fi
 if [ "$PRECICE_MODE" = source ]; then
     export PKG_CONFIG_PATH="$PRECICE_PREFIX/lib/pkgconfig:${PKG_CONFIG_PATH:-}"

@@ -1,0 +1,7 @@
+# Build context is the repo root (docker/*.Dockerfile). Only sources go in.
+.git
+build
+build.log
+odd
+.atl
+docs
