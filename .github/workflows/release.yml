@@ -114,7 +114,7 @@ jobs:
             CONDA_DEFAULT_ENV=t bash /work/AeroElastCFD/conda/install.sh /work/dist/*-conda.tar.xz
             conda deactivate; conda activate t
             for a in simpleFoam pimpleFoam blockMesh decomposePar; do $a -help >/dev/null; echo "ok $a"; done
-            mpirun --oversubscribe -np 2 simpleFoam -parallel -help >/dev/null && echo "ok parallel"
+            bash /work/AeroElastCFD/tests/smoke-case/run.sh
           '
 
   publish:

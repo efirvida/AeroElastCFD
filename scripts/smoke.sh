@@ -8,10 +8,11 @@ tarball=$(readlink -f "${1:?usage: smoke.sh <tarball.tar.xz> [image ...]}")
 shift
 images=("$@"); [ ${#images[@]} -gt 0 ] || images=(ubuntu:22.04 debian:12)
 rt="${CONTAINER_RT:-docker}"
+case="$(cd "$(dirname "$0")/../tests/smoke-case" && pwd)"
 fail=0
 for img in "${images[@]}"; do
     echo "== $img"
-    out=$("$rt" run --rm -v "$tarball":/in/pkg.tar.xz:ro "$img" bash -c '
+    out=$("$rt" run --rm -v "$tarball":/in/pkg.tar.xz:ro -v "$case":/case:ro "$img" bash -c '
         set -e
         mkdir -p /srv/elsewhere && cd /srv/elsewhere
         tar -xJf /in/pkg.tar.xz
@@ -22,7 +23,7 @@ for img in "${images[@]}"; do
         if [ -d "$WM_PROJECT_DIR/ext/openmpi" ]; then
             export OMPI_ALLOW_RUN_AS_ROOT=1 OMPI_ALLOW_RUN_AS_ROOT_CONFIRM=1
             mpirun --oversubscribe -np 2 hostname >/dev/null && echo "ok mpirun"
-            mpirun --oversubscribe -np 2 simpleFoam -parallel -help >/dev/null && echo "ok parallel"
+            bash /case/run.sh
         else
             echo "no bundled MPI: skipping mpirun"
         fi
