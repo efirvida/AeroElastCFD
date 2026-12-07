@@ -26,7 +26,7 @@ fi
 
 dst="$SLEPC_PREFIX"
 if [ -f "$dst/lib/libslepc.so" ] \
-    && [ "$(PKG_CONFIG_PATH="$dst/lib/pkgconfig" pkg-config --modversion slepc 2>/dev/null)" = "$SLEPC_VERSION" ]; then
+    && [ "$(PKG_CONFIG_PATH="$dst/lib/pkgconfig:${PKG_CONFIG_PATH:-}" pkg-config --modversion slepc 2>/dev/null)" = "$SLEPC_VERSION" ]; then
     log "dep-slepc: already built ($SLEPC_VERSION)"
     exit 0
 fi
@@ -58,7 +58,7 @@ log "dep-slepc: $SLEPC_VERSION against PETSc $petsc_v ($petsc_dir)"
     || die "slepc: build failed (see $LOG)"
 
 [ -f "$dst/lib/libslepc.so" ] || die "slepc: libslepc.so not installed in $dst/lib"
-got=$(PKG_CONFIG_PATH="$dst/lib/pkgconfig" pkg-config --modversion slepc 2>/dev/null) \
+got=$(PKG_CONFIG_PATH="$dst/lib/pkgconfig:${PKG_CONFIG_PATH:-}" pkg-config --modversion slepc 2>/dev/null) \
     || die "slepc: slepc.pc not installed in $dst/lib/pkgconfig"
 [ "$got" = "$SLEPC_VERSION" ] \
     || die "slepc: installed $got but versions.conf pins $SLEPC_VERSION"
