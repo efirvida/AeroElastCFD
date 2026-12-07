@@ -24,8 +24,12 @@ partir del commit, así que nunca compila contra una imagen de otras versiones.
 
 ## Qué entra en el hash
 
-- Toolchain: su Dockerfile, `ALMALINUX_IMAGE` y, en conda, `MINIFORGE_VERSION` y
-  la lista de paquetes ya renderizada.
+- Toolchain: su Dockerfile, `ALMALINUX_IMAGE`; en standalone `CMAKE_VERSION` y
+  `CMAKE_SHA256` (CMake de Kitware: el de Alma 8 es 3.26 y preCICE 3.5 pide
+  ≥ 3.28.3; se queda en 3.x porque CMake 4 rompe proyectos viejos como Eigen
+  3.4) y `GCC_TOOLSET` (el GCC 8.5 de Alma 8 no es C++17 completo para
+  preCICE; gcc-toolset enlaza lo nuevo de libstdc++ en estático, así que los
+  binarios siguen corriendo con la libstdc++ y glibc 2.28 del sistema); en conda `MINIFORGE_VERSION` y la lista de paquetes ya renderizada.
 - Base: el tag de la toolchain, todos los valores de `versions.conf` salvo
   `PLUGINS_*`, `docker/base.Dockerfile`, `Makefile`, `scripts/apps.list` y los
   scripts que corren en `make base` (`common`, `check`, `configure`, `render`,

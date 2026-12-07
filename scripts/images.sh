@@ -49,6 +49,7 @@ tc_inputs()
 {
     cat "$dockerfile"
     val ALMALINUX_IMAGE
+    [ "$flavour" != standalone ] || { val CMAKE_VERSION; val CMAKE_SHA256; val GCC_TOOLSET; }
     if [ "$flavour" = conda ]; then
         val MINIFORGE_VERSION
         scripts/render.sh docker/conda-build-packages.txt
@@ -106,7 +107,10 @@ case "$action" in
     toolchain)
         build "$toolchain_tag" "$toolchain_latest" "$dockerfile" \
             --build-arg "ALMALINUX_IMAGE=$(val ALMALINUX_IMAGE)" \
-            --build-arg "MINIFORGE_VERSION=$(val MINIFORGE_VERSION)"
+            --build-arg "MINIFORGE_VERSION=$(val MINIFORGE_VERSION)" \
+            --build-arg "CMAKE_VERSION=$(val CMAKE_VERSION)" \
+            --build-arg "CMAKE_SHA256=$(val CMAKE_SHA256)" \
+            --build-arg "GCC_TOOLSET=$(val GCC_TOOLSET)"
         ;;
     base)
         exists "$toolchain_tag" || { echo "images.sh: build $toolchain_tag first (toolchain)" >&2; exit 1; }

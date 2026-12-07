@@ -16,7 +16,8 @@ ENV FLAVOUR=${FLAVOUR} \
 COPY . /opt/aeroelast/repo
 # One layer: build and prune together, so the object files never reach the image.
 RUN cd /opt/aeroelast/repo \
- && PREFER=${PREFER} make base \
+ && { PREFER=${PREFER} make base \
+      || { grep -nE 'rror|\*\*\*' "$BUILD_ROOT/build.log" | tail -40; tail -80 "$BUILD_ROOT/build.log"; exit 1; }; } \
  && scripts/base-prune.sh
 
 WORKDIR /work/AeroElastCFD
