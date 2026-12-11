@@ -67,6 +67,11 @@ if [ -d "\$_aero_root/ext/openmpi" ]; then
     export OPAL_PREFIX="\$_aero_root/ext/openmpi"
     export PATH="\$OPAL_PREFIX/bin:\$PATH"
     export LD_LIBRARY_PATH="\$OPAL_PREFIX/lib:\${LD_LIBRARY_PATH:-}"
+    # Open MPI 4 refuses to start, even on a single node, when neither ssh nor
+    # rsh exists (bare containers). An empty agent lets local runs work; a value
+    # set by the user is left alone.
+    [ -n "\${OMPI_MCA_plm_rsh_agent+x}" ] || command -v ssh >/dev/null 2>&1 \\
+        || command -v rsh >/dev/null 2>&1 || export OMPI_MCA_plm_rsh_agent=
 fi
 export PATH="\$_aero_root/bin:\$PATH"
 # conda flavour: libraries live in the environment this tree is activated from.
